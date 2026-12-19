@@ -328,7 +328,9 @@ fn tv2_multi_output_payment() {
     // Recipient A.
     assert_eq!(
         to_a.shared_secret,
-        hex!("b3a1054387becefcca3549f7f3190b8b7f7de340f771a9a3579c132a44688f613ac18339e043d1efdfd2358d03933581")
+        hex!(
+            "b3a1054387becefcca3549f7f3190b8b7f7de340f771a9a3579c132a44688f613ac18339e043d1efdfd2358d03933581"
+        )
     );
     assert_eq!(
         to_a.tweak,
@@ -355,7 +357,9 @@ fn tv2_multi_output_payment() {
     // Recipient B.
     assert_eq!(
         to_b.shared_secret,
-        hex!("8d81310a8aff8d1f15f2f5a828a9299a0031198e18ba556297bb6a618ec6df960bae6d49118c62005a004341868f1890")
+        hex!(
+            "8d81310a8aff8d1f15f2f5a828a9299a0031198e18ba556297bb6a618ec6df960bae6d49118c62005a004341868f1890"
+        )
     );
     assert_eq!(
         to_b.tweak,
@@ -441,7 +445,9 @@ fn tv3_labeled_payment() {
     assert_eq!(sent.input_hash, input_hash);
     assert_eq!(
         sent.shared_secret,
-        hex!("8de66b590d241eb2f9a09626c8a662b4890d593b83480d96f0448db07e24201a68c4e583a5c4c4153c2c51b8d935438e")
+        hex!(
+            "8de66b590d241eb2f9a09626c8a662b4890d593b83480d96f0448db07e24201a68c4e583a5c4c4153c2c51b8d935438e"
+        )
     );
     let t_0 = hex!("16d9ff68c557fd06106adcb61c32ccb9909c577e659386e952d12318c65e60b9");
     assert_eq!(sent.tweak, t_0);
@@ -567,7 +573,9 @@ fn tv4_multi_input_payment() {
     );
     assert_eq!(
         sent.shared_secret,
-        hex!("b99921528f3e0b744040ad552d2209eae9092542f4968ab7a85a5c68098f09241a5d5112916f232fdd0edca5f0045080")
+        hex!(
+            "b99921528f3e0b744040ad552d2209eae9092542f4968ab7a85a5c68098f09241a5d5112916f232fdd0edca5f0045080"
+        )
     );
     assert_eq!(
         sent.tweak,
@@ -762,7 +770,9 @@ fn tv7_change_output() {
     assert_eq!(sent.input_hash, input_hash);
     assert_eq!(
         sent.shared_secret,
-        hex!("a1277e003c3d5bd62ff8f558ed6ca0532e35f6795c1d5038f34cad0862834198294eb34451158a156dec83b61b6dd2fa")
+        hex!(
+            "a1277e003c3d5bd62ff8f558ed6ca0532e35f6795c1d5038f34cad0862834198294eb34451158a156dec83b61b6dd2fa"
+        )
     );
     assert_eq!(
         sent.tweak,

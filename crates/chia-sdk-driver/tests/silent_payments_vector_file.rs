@@ -337,7 +337,11 @@ fn payment_as_sent(payment: &Value) {
             let mut ecdh_point = tweak_point;
             ecdh_point.scalar_multiply(&b_scan.to_bytes());
             assert_eq!(ecdh_point, pk(output, "ecdh_point"), "{at}: ecdh_point");
-            assert_eq!(ecdh_point.to_bytes(), shared_secret, "{at}: shared secret = serialize(ecdh_point)");
+            assert_eq!(
+                ecdh_point.to_bytes(),
+                shared_secret,
+                "{at}: shared secret = serialize(ecdh_point)"
+            );
 
             match w {
                 // XCH: no hint, no CAT inner puzzle.
