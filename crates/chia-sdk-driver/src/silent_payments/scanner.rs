@@ -251,11 +251,11 @@ mod tests {
     const TV1_COIN_ID: [u8; 32] =
         hex!("5d759d2d97c03b1f6fe0657e91d25f6b7dd1311d6023271a1bcd35978a94a175");
     const TV1_PUZZLE_HASH: [u8; 32] =
-        hex!("23adba149dd9000d65e0f8e21b6975364cbe89a63caf56533df4b7664c21fbf5");
+        hex!("c634e0e39d1eac60ca7c7b04b8a91ab9f045c44f5bc5555d91f115d0861789db");
     const TV1_ONETIME_SK: [u8; 32] =
-        hex!("3c399c61ae130724903b3b650e936ff042b7646764289a33519e17100a89db37");
+        hex!("2fc9a05086a2cb00dff8ea8875d10ec5f2964047e81144c59dd4a1cddb77ea16");
     const TV1_T0: [u8; 32] =
-        hex!("5c560301c50fa309ad43d0f82cd1af143f6e3769659c80e8c14a072331582ab1");
+        hex!("4fe606f09d9f66e5fd01801b940f4de9ef4d1349e9852b7b0d8091e102463990");
 
     // ─── TV4 pinned bytes (CHIP-0057 test vector 4 — multi-input) ──────────
 
@@ -268,9 +268,9 @@ mod tests {
     const TV4_COIN_ID: [u8; 32] =
         hex!("209bb03a4cd165785e6149bc6dcb27e35829006f02ec927ab5a20521fd27d21a");
     const TV4_PUZZLE_HASH: [u8; 32] =
-        hex!("5d7fc7d7447c746cfb400e801a169fc7bfd1c13e03bc7866e6b743860a53ac6b");
+        hex!("0ccc7588f5f840a69b93fa1dc0478e71c48c6be77e5ee9e2134e37b001e3f67e");
     const TV4_ONETIME_SK: [u8; 32] =
-        hex!("6ccc3e13145fd561e438d1bb82954cebb63cfa9577ea15404987aa8e0f309399");
+        hex!("70a05c93703e8f622abb478ebd4b0aecb9291665e50d478b24f15c8502ebce24");
 
     // ─── Helpers ───────────────────────────────────────────────────────────
 
@@ -378,11 +378,11 @@ mod tests {
     const TV3_COIN_ID: [u8; 32] =
         hex!("4504f59ea184be18924f95244649287382ec6cdc13f333a8990f648c803a6dac");
     const TV3_PUZZLE_HASH: [u8; 32] =
-        hex!("ba271d218d487e8e5dc994a09a8580e1e8a0559a615bd5805cff11b5a343441c");
+        hex!("b7712704c5dd8705669c6ee42eaa3bedb061e6cc6fd2e8af7f9768ced57a0dda");
     const TV3_LABELED_ONETIME_SK: [u8; 32] =
-        hex!("58fc619583ff32e8e6e5cbe8587f4e1a395a04d538b132e5787d634cb64852dc");
+        hex!("3fb7dcd37b03e0710efbcbd8d027b5664b5beec80eb0de2f13270718641cf5a4");
     const TV3_T0: [u8; 32] =
-        hex!("301e842ace534f7de854dcc5a48a656d7e9a6d8b8f93db9fb8277f4d1889bdf1");
+        hex!("16d9ff68c557fd06106adcb61c32ccb9909c577e659386e952d12318c65e60b9");
     const TV3_LABEL_SCALAR: [u8; 32] =
         hex!("48fa440acca87f501b9984b5d23327d0b7766a4baa913dfb3001d412c48ce465");
 
@@ -1036,11 +1036,11 @@ mod tests {
     const TV7_INPUT_HASH: [u8; 32] =
         hex!("620c82f4fd9faf8a41d7ed8025dbda3857797c0bc5f31f4c34e460ddc4a89e79");
     const TV7_PUZZLE_HASH: [u8; 32] =
-        hex!("6e0d9f029ea7e8129bf4839d7e805dac5da5b9af5f51fe0374547ac24f8f5257");
+        hex!("fb0527fcccdc06adceebdb27e951fa12ae65c3f4e3a10e0408f8584bc9fc3973");
     const TV7_UNLABELED_CANDIDATE: [u8; 32] =
-        hex!("980d14e591ef9db6d449eae11c7c43b3f753f07c79da105a06f27f75a2384dc1");
+        hex!("bf8d129e29c54adf49b6e898a12459b9545b324aa58f310ef9c61386b21830ce");
     const TV7_ONETIME_SK: [u8; 32] =
-        hex!("254f5ce70b4870c4a9b2811bb36b0e79910a88b839a1c6771ab2d222cb0fd42a");
+        hex!("54b00ebd346a77f6a6827228c781a8ec1ce7e8c14ff42acf9c3dbf5924f2dfcf");
 
     fn tv7_data() -> TweakData {
         TweakData {
@@ -1252,7 +1252,7 @@ mod tests {
         b_scan: SecretKey,
         b_spend_pub: PublicKey,
         tp: PublicKey,
-        shared_secret: [u8; 32],
+        shared_secret: [u8; 48],
     }
 
     impl Tv1 {

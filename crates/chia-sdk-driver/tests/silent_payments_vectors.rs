@@ -99,7 +99,7 @@ struct Sent {
     input_hash: [u8; 32],
     /// The ECDH point `S = (input_hash * a_sum) * B_scan`.
     ecdh_point: [u8; 48],
-    shared_secret: [u8; 32],
+    shared_secret: [u8; 48],
     tweak: [u8; 32],
     onetime_pk: [u8; 48],
     puzzle_hash: Bytes32,
@@ -121,7 +121,7 @@ fn send(
     ecdh_point.scalar_multiply(&a_sum.to_bytes());
     ecdh_point.scalar_multiply(&input_hash.to_bytes());
 
-    let shared_secret = sha256(&ecdh_point.to_bytes());
+    let shared_secret = ecdh_point.to_bytes();
     let tweak = derive_output_tweak(&shared_secret, k);
     let onetime_pk = derive_onetime_pk(spend_pk, &tweak).unwrap();
     let puzzle_hash = puzzle_hash_for_pk(&onetime_pk);
@@ -204,10 +204,11 @@ const TV1_COIN_ID: [u8; 32] =
     hex!("5d759d2d97c03b1f6fe0657e91d25f6b7dd1311d6023271a1bcd35978a94a175");
 const TV1_INPUT_HASH: [u8; 32] =
     hex!("38a1c8379cceb0fbebfdf3016707e54a1c7e9d21afb9489b9cc58f6055cc9411");
-const TV1_SHARED_SECRET: [u8; 32] =
-    hex!("d3ac1e8f651a73d2e20b43cb73fd6997de5504afbc04a2d4546a92d0020ba2c6");
+const TV1_SHARED_SECRET: [u8; 48] = hex!(
+    "aa15516b2b572ebedcd3c048c07189485f8374449923389534125e99763845700d6d84d8edaf73b6516874d9a798de09"
+);
 const TV1_PUZZLE_HASH: [u8; 32] =
-    hex!("23adba149dd9000d65e0f8e21b6975364cbe89a63caf56533df4b7664c21fbf5");
+    hex!("c634e0e39d1eac60ca7c7b04b8a91ab9f045c44f5bc5555d91f115d0861789db");
 
 fn tv1_send(k: u32) -> Sent {
     let keys = recipient();
@@ -236,19 +237,19 @@ fn tv1_single_output_payment() {
     assert_eq!(sent.shared_secret, TV1_SHARED_SECRET);
     assert_eq!(
         sent.tweak,
-        hex!("5c560301c50fa309ad43d0f82cd1af143f6e3769659c80e8c14a072331582ab1")
+        hex!("4fe606f09d9f66e5fd01801b940f4de9ef4d1349e9852b7b0d8091e102463990")
     );
     assert_eq!(
         sent.onetime_pk,
         hex!(
-            "b671487c1d275842f529f7a73a63a32a9a1a49e1dbabcac4058cc48626b6db31"
-            "f48dc49e769a6f8076a9111ff14e964d"
+            "a88fd29dd2165432a0f6376844519d8f0a81f0377fa8775c5e996d7d2140b10c"
+            "bb2c92532da2eda54c5451126a7b2547"
         )
     );
     assert_eq!(sent.puzzle_hash, Bytes32::from(TV1_PUZZLE_HASH));
     assert_eq!(
         txch(sent.puzzle_hash),
-        "txch1ywkm59yamyqq6e0qlr3pk6t4xextazdx8jh4v5ea7jmkvnppl06swd5m0t"
+        "txch1cc6wpcuar6kxpjnu0vzt32g6h8cyt3z0t0z42hv37y2appsh38dszljxrl"
     );
 
     // Verification: the scanner, using b_scan and A, produces the same puzzle
@@ -267,7 +268,7 @@ fn tv1_single_output_payment() {
     let onetime_sk = detections[0].onetime_sk(keys.spend_sk()).unwrap();
     assert_eq!(
         onetime_sk.to_bytes(),
-        hex!("3c399c61ae130724903b3b650e936ff042b7646764289a33519e17100a89db37")
+        hex!("2fc9a05086a2cb00dff8ea8875d10ec5f2964047e81144c59dd4a1cddb77ea16")
     );
     assert_eq!(onetime_sk.public_key().to_bytes(), sent.onetime_pk);
 }
@@ -327,55 +328,55 @@ fn tv2_multi_output_payment() {
     // Recipient A.
     assert_eq!(
         to_a.shared_secret,
-        hex!("e9b20a7df882357c76abb4b5f87dcfc9a64cda6413c85f61efa1c4e81e1be50d")
+        hex!("b3a1054387becefcca3549f7f3190b8b7f7de340f771a9a3579c132a44688f613ac18339e043d1efdfd2358d03933581")
     );
     assert_eq!(
         to_a.tweak,
-        hex!("13682ff0957fce11761842863c1658c4cfe9dad4b312fb5fcd71f66567d33d9b")
+        hex!("198c4af3338a1e6bb69cc5db6da4e396b0dc2168661faed2a97f02b8c7ec984c")
     );
     assert_eq!(
         to_a.onetime_pk,
         hex!(
-            "97b332699dfd7741b3f0c8bf1e1a0edef3b4ad7a092a8f38d74f17216cfb1d0f"
-            "5abe7d853f8e3223407be827c9c3aaa8"
+            "b88ede672effe36f00c0edee93988b380d7921f32f368997767ba40f17764b63"
+            "dbabe692eab367c50fdc785a480a1724"
         )
     );
     assert_eq!(
         to_a.puzzle_hash,
         Bytes32::from(hex!(
-            "596275d286042c639d97e3765fe89d0e5554ac250e0fb4c594a9165017c0a9e5"
+            "307723ef25c57a2f1cbe72befc6405b45b6fe14bbc805f96f247bcc8932241ae"
         ))
     );
     assert_eq!(
         txch(to_a.puzzle_hash),
-        "txch1t938t55xqskx88vhudm9l6yape24ftp9pc8mf3v54yt9q97q48jsqly0xr"
+        "txch1xpmj8me9c4az7897w2l0ceq9k3dklc2thjq9l9hjg77v3yezgxhq9g63ch"
     );
 
     // Recipient B.
     assert_eq!(
         to_b.shared_secret,
-        hex!("1450c748a04e4925bf34d0ef09e21fd1dab0eb0a3675efcb5b2da66d813c06e9")
+        hex!("8d81310a8aff8d1f15f2f5a828a9299a0031198e18ba556297bb6a618ec6df960bae6d49118c62005a004341868f1890")
     );
     assert_eq!(
         to_b.tweak,
-        hex!("21d2901f3189dc8def5c5a29e84933a5543ceabd131653dd2ea1951523045976")
+        hex!("667c974bebcc23e39416c28c2a53e6dc6a9148ad50359e34f621a94ff0512b3f")
     );
     assert_eq!(
         to_b.onetime_pk,
         hex!(
-            "a2557b2b6029fcc6783e8447588311a06b5d3dcad132a318d40bf0d6114595dd"
-            "3d14fd58fe6f6c88dfa190aaa6bef873"
+            "aaa94c1c15da630beccd712c0683a53317d91367c11aa5ffa9fd0af51d1a7a09"
+            "d427e281308357d70a2b6610f3642a0c"
         )
     );
     assert_eq!(
         to_b.puzzle_hash,
         Bytes32::from(hex!(
-            "65249bcb907c9a6fac2e14499f6220cc24ba9359767d680c19405da06b69b263"
+            "a7c58d91f781cdf1671a4fbcc696243fc1706e2a8f4000de812625dafec6b564"
         ))
     );
     assert_eq!(
         txch(to_b.puzzle_hash),
-        "txch1v5jfhjus0jdxltpwz3ye7c3qesjt4y6ewe7ksrqegpw6q6mfkf3s0xpfcj"
+        "txch15lzcmy0hs8xlzec6f77vd93y8lqhqm323aqqph5pycja4lkxk4jqw5dznv"
     );
 
     // Verification.
@@ -440,26 +441,26 @@ fn tv3_labeled_payment() {
     assert_eq!(sent.input_hash, input_hash);
     assert_eq!(
         sent.shared_secret,
-        hex!("3d1eabb622c40142d4b2557fc222a22cd93d98550255cecb2b6a84985f49215d")
+        hex!("8de66b590d241eb2f9a09626c8a662b4890d593b83480d96f0448db07e24201a68c4e583a5c4c4153c2c51b8d935438e")
     );
-    let t_0 = hex!("301e842ace534f7de854dcc5a48a656d7e9a6d8b8f93db9fb8277f4d1889bdf1");
+    let t_0 = hex!("16d9ff68c557fd06106adcb61c32ccb9909c577e659386e952d12318c65e60b9");
     assert_eq!(sent.tweak, t_0);
     assert_eq!(
         sent.onetime_pk,
         hex!(
-            "97e7466509081a3ed6e50ba0231a6fa1b48d8c910ac6ec933e26cd5091569c61"
-            "5f299726c91a730dbf51a26cb249f17c"
+            "909a3232f7fc744df287a0867fb3023648589b3d13321ecb6270c4ae2198f5f6"
+            "a96828ee25f7a2c294b066bd4f688169"
         )
     );
     assert_eq!(
         sent.puzzle_hash,
         Bytes32::from(hex!(
-            "ba271d218d487e8e5dc994a09a8580e1e8a0559a615bd5805cff11b5a343441c"
+            "b7712704c5dd8705669c6ee42eaa3bedb061e6cc6fd2e8af7f9768ced57a0dda"
         ))
     );
     assert_eq!(
         txch(sent.puzzle_hash),
-        "txch1hgn36gvdfplguhwfjjsf4pvqu852q4v6v9datqzulugmtg6rgswqpr9rsm"
+        "txch1kacjwpx9mkrs2e5udmjza23makcxrekvdlfw3tmlja5va4t6phdqsfsjt8"
     );
 
     // Label detection: the base one-time key (B_spend, not B_m) does not match
@@ -488,12 +489,12 @@ fn tv3_labeled_payment() {
     let base_sk = derive_onetime_sk(keys.spend_sk(), &tweak).unwrap();
     assert_eq!(
         base_sk.to_bytes(),
-        hex!("10021d8ab756b398cb4c4732864c264981e39a898e1ff4ea487b8f39f1bb6e77")
+        hex!("6aab401bd7f8de69269c1f2b0796659ae7a3287f641dfc32e32533049f901140")
     );
     let labeled_sk = detections[0].onetime_sk(keys.spend_sk()).unwrap();
     assert_eq!(
         labeled_sk.to_bytes(),
-        hex!("58fc619583ff32e8e6e5cbe8587f4e1a395a04d538b132e5787d634cb64852dc")
+        hex!("3fb7dcd37b03e0710efbcbd8d027b5664b5beec80eb0de2f13270718641cf5a4")
     );
     assert_eq!(labeled_sk.public_key().to_bytes(), sent.onetime_pk);
 }
@@ -566,28 +567,28 @@ fn tv4_multi_input_payment() {
     );
     assert_eq!(
         sent.shared_secret,
-        hex!("e729dea8c4732747d0e5e930607c52ddfce01ff7c72eaec9ee7c84131e078494")
+        hex!("b99921528f3e0b744040ad552d2209eae9092542f4968ab7a85a5c68098f09241a5d5112916f232fdd0edca5f0045080")
     );
     assert_eq!(
         sent.tweak,
-        hex!("18fafd6001bef3fece078f469731b40a5f362994795f9ff6b9339aa235fee312")
+        hex!("1ccf1be05d9dadff148a0519d1e7720b62224564e682d241949d4c9929ba1d9d")
     );
     assert_eq!(
         sent.onetime_pk,
         hex!(
-            "b71f484e6d90a657b215ad7bff6f96a8d9bff07e0133d74917cc6c3ef6fa273a"
-            "706aa56e1fd6da19ed5466f16450ccb1"
+            "9842e1375c9c3ba45645f8b14e5dced5486a92bad29bec2085d4ed015fcb2bc2"
+            "ea4636ea2cb4ed3dd3c8d3b2885818c3"
         )
     );
     assert_eq!(
         sent.puzzle_hash,
         Bytes32::from(hex!(
-            "5d7fc7d7447c746cfb400e801a169fc7bfd1c13e03bc7866e6b743860a53ac6b"
+            "0ccc7588f5f840a69b93fa1dc0478e71c48c6be77e5ee9e2134e37b001e3f67e"
         ))
     );
     assert_eq!(
         txch(sent.puzzle_hash),
-        "txch1t4lu046y036xe76qp6qp595lc7larsf7qw78sehxkapcvzjn434s43wctu"
+        "txch1pnx8tz84lpq2dxunlgwuq3uww8zgc6l80e0wncsnfcmmqq0r7elqxelm47"
     );
 
     // Verification: the scanner, using b_scan and A_sum, finds the output.
@@ -601,7 +602,7 @@ fn tv4_multi_input_payment() {
     let onetime_sk = detections[0].onetime_sk(keys.spend_sk()).unwrap();
     assert_eq!(
         onetime_sk.to_bytes(),
-        hex!("6ccc3e13145fd561e438d1bb82954cebb63cfa9577ea15404987aa8e0f309399")
+        hex!("70a05c93703e8f622abb478ebd4b0aecb9291665e50d478b24f15c8502ebce24")
     );
     assert_eq!(onetime_sk.public_key().to_bytes(), sent.onetime_pk);
 }
@@ -659,26 +660,26 @@ fn tv6_two_outputs_to_one_recipient() {
     assert_eq!(second.input_hash, TV1_INPUT_HASH);
     assert_eq!(second.shared_secret, TV1_SHARED_SECRET);
 
-    let t_1 = hex!("5b41459e4302fc14258a5ab9af5ac6b45946e83f5a2dadc031b3cb49e79fd899");
+    let t_1 = hex!("5c1d1badd8ff5c8e707040a7329c18049684d03a4b8d46bbd6a95f05a3f7318a");
     assert_eq!(second.tweak, t_1);
     assert_eq!(
         second.onetime_pk,
         hex!(
-            "97c5bddfec949ab9d30190a9ba4d64d12b47828ee2226e1556161c4082344fa9"
-            "dd02849f93aa4cdb613e5522bbd08baf"
+            "89355d03439d5ec22cd62004ee0332fa8c90ba4ff0fbf5b7a146caa1ba48fcdf"
+            "9ad7952c7142418a64088ed01ea5d74a"
         )
     );
     assert_eq!(
         second.puzzle_hash,
         Bytes32::from(hex!(
-            "0dcde144401307ca3caa58239572e6ab3d0a7f09b4f5d8993d652081c2151f84"
+            "cde51d0965f2da543fc7c13784321a65ec18c5deeecbf10a514d3c9d0b568039"
         ))
     );
     assert_eq!(
         txch(second.puzzle_hash),
-        "txch1phx7z3zqzvru5092tq3e2uhx4v7s5lcfkn6a3xfav5sgrss4r7zqc2tmh6"
+        "txch1ehj36zt97td9g078cymcgvs6vhkp33w7am9lzzj3f57f6z6ksqus3q2vy4"
     );
-    let onetime_sk_1 = hex!("3b24defe2c06602f0881c526911c87905c90153d58b9c70ac207db36c0d1891f");
+    let onetime_sk_1 = hex!("3c00b50dc202c0a95367ab14145dd8e099cdfd384a19600666fd6ef27d28e210");
     assert_eq!(
         derive_onetime_sk(keys.spend_sk(), &ScalarField::from_bytes_raw(t_1))
             .unwrap()
@@ -761,28 +762,28 @@ fn tv7_change_output() {
     assert_eq!(sent.input_hash, input_hash);
     assert_eq!(
         sent.shared_secret,
-        hex!("6b13c43195ded3d7e7366decb4c744e371b98a8cf757a9f9cbd784c644d079dc")
+        hex!("a1277e003c3d5bd62ff8f558ed6ca0532e35f6795c1d5038f34cad0862834198294eb34451158a156dec83b61b6dd2fa")
     );
     assert_eq!(
         sent.tweak,
-        hex!("146540ede99c556f61907c7d0ae1e365aa91f3c116709ef64135a4ccecec0322")
+        hex!("43c5f2c412be5ca15e606d8a1ef87dd8366f53ca2cc3034ec2c0920346cf0ec7")
     );
     assert_eq!(
         sent.onetime_pk,
         hex!(
-            "b51abe5a989379591b02288a376668ef4124f16b2a5629ba47bebcd4b2359af4"
-            "c31428efa13f4bf4ac35ed0dd4805da0"
+            "a1ecf6e96fa1960e861835cfc388c18b287352402200fb6ef07b36fce682756c"
+            "424b45ca989b2d521792a2fca3f7fa82"
         )
     );
     assert_eq!(
         sent.puzzle_hash,
         Bytes32::from(hex!(
-            "6e0d9f029ea7e8129bf4839d7e805dac5da5b9af5f51fe0374547ac24f8f5257"
+            "fb0527fcccdc06adceebdb27e951fa12ae65c3f4e3a10e0408f8584bc9fc3973"
         ))
     );
     assert_eq!(
         txch(sent.puzzle_hash),
-        "txch1dcxe7q575l5p9xl5swwhaqza43w6twd0tagluqm523avynu02ftsujnl22"
+        "txch1lvzj0lxvmsr2mnhtmvn7j506z2hxtsl5uwssupqglpvyhj0u89esdae92r"
     );
 
     // Verification: the unlabeled candidate at k = 0 is a different puzzle
@@ -793,7 +794,7 @@ fn tv7_change_output() {
     assert_eq!(
         unlabeled,
         Bytes32::from(hex!(
-            "980d14e591ef9db6d449eae11c7c43b3f753f07c79da105a06f27f75a2384dc1"
+            "bf8d129e29c54adf49b6e898a12459b9545b324aa58f310ef9c61386b21830ce"
         ))
     );
 
@@ -810,7 +811,7 @@ fn tv7_change_output() {
     let onetime_sk = detections[0].onetime_sk(keys.spend_sk()).unwrap();
     assert_eq!(
         onetime_sk.to_bytes(),
-        hex!("254f5ce70b4870c4a9b2811bb36b0e79910a88b839a1c6771ab2d222cb0fd42a")
+        hex!("54b00ebd346a77f6a6827228c781a8ec1ce7e8c14ff42acf9c3dbf5924f2dfcf")
     );
     assert_eq!(onetime_sk.public_key().to_bytes(), sent.onetime_pk);
 }

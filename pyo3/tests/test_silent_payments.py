@@ -64,7 +64,7 @@ VECTORS_PATH = (
     Path(__file__).resolve().parents[1].parent
     / "crates/chia-sdk-driver/tests/data/chip-0057/test_vectors.json"
 )
-VECTORS_SHA256 = "c4fc3a776dd1805c0e2ea5bef486d17c68e8742e067131968eb0794bc0f85fb8"
+VECTORS_SHA256 = "99e489c61f995f2fcda262e3e4650cb240a3392e95e0ecd87b12d5220449a674"
 
 
 def load_vectors():
@@ -219,19 +219,19 @@ def test_sender_primitives_tv4():
     )
     assert (
         puzzle_hash.hex()
-        == "5d7fc7d7447c746cfb400e801a169fc7bfd1c13e03bc7866e6b743860a53ac6b"
+        == "0ccc7588f5f840a69b93fa1dc0478e71c48c6be77e5ee9e2134e37b001e3f67e"
     )
 
     # The spend key holder completes a detection's tweak (here t_0 of TV4).
     t_0 = ScalarField.from_bytes(
         bytes.fromhex(
-            "18fafd6001bef3fece078f469731b40a5f362994795f9ff6b9339aa235fee312"
+            "1ccf1be05d9dadff148a0519d1e7720b62224564e682d241949d4c9929ba1d9d"
         )
     )
     onetime_sk = SilentPayments.derive_onetime_sk(keys.spend_sk(), t_0)
     assert (
         onetime_sk.to_bytes().hex()
-        == "6ccc3e13145fd561e438d1bb82954cebb63cfa9577ea15404987aa8e0f309399"
+        == "70a05c93703e8f622abb478ebd4b0aecb9291665e50d478b24f15c8502ebce24"
     )
 
 
@@ -629,14 +629,14 @@ def test_silent_payment_wrapper_wrap_matches_the_vectors():
     assert wrapper.wrap(b32(v9["puzzle_hash"])) == b32(v9["wrapped_puzzle_hash"])
     assert (
         v9["wrapped_puzzle_hash"]
-        == "cf9f1b5dbf2bd67fa0bb69a554e38c0f2d53877fe565f34f16a16df9f6fa18e5"
+        == "0386bbd028ae2df0c71c8cc447eda233413181cd71fe9bf069bc1d46f137a065"
     )
 
     v11 = vector("vector_11_revocable_cat")["outputs"][0]
     revocable = json_wrapper(v11["wrapper"])
     assert revocable.hidden_puzzle_hash == b32(v11["wrapper"]["hidden_puzzle_hash"])
     assert revocable.wrap(b32(v11["puzzle_hash"])) == b32(
-        "87b7f0ce1f5ed425c958cad384eb45754a7d02c7cbaa42b5f2d929f2a7d6eb4c"
+        "714225004deb0ac2e88a4a95572d61deaa8b49677149d4127793668a0462cb24"
     )
 
 
@@ -689,12 +689,12 @@ def test_vector_9_cat_payment_through_bindings():
     )
     assert detection.wrapper.hidden_puzzle_hash is None
     assert detection.puzzle_hash == b32(
-        "df83709ebd837a46717cfb59cc3c75de70606ffb5e3499c202339cf9a5a20dd4"
+        "ab0528847001a333abd1e8d5df9079df45691c45d11d7ddf6b404dc7ceaf95f0"
     )
     assert detection.puzzle_hash == b32(output["puzzle_hash"])
     coin = detection.coin()
     assert coin.puzzle_hash == b32(
-        "cf9f1b5dbf2bd67fa0bb69a554e38c0f2d53877fe565f34f16a16df9f6fa18e5"
+        "0386bbd028ae2df0c71c8cc447eda233413181cd71fe9bf069bc1d46f137a065"
     )
     assert coin.parent_coin_info == parent
     assert coin.amount == output["amount"]
@@ -800,15 +800,15 @@ def test_vector_12_maker_silent_offer_through_bindings():
         entry["outputs"][0]["payment"]
     )
     assert settlement.settlement_outputs[0] == b32(
-        "41a03ba9794804ad355a23e9385eb3eba2c3e090a8eff0b714a58b371133a8f5"
+        "923acce1408c2cfdc7b72a03a8ab7e090e8bc3edc0a0af4bc9431a2bba3ad8cf"
     )
     assert settlement.announcements == [
-        b32("60640242d3fbc7a0c9be0dbdacc4dd3d2df7f2af58ec04a819dcb6e8ca2effa1")
+        b32("9b58c1e5a8f480b595a617b83fad0145bdd76609f2bb701ddd076bf5dc9af79b")
     ]
     # The change at k = 1, label 0, is an output of the maker's own group.
     assert settlement.group_outputs[0].k == 1
     assert settlement.group_outputs[0].wrapped_puzzle_hash == b32(
-        "d9ba60e1d59601e7c5fead8e866848a6626552e0a7713d27c0373956dbf2e1cd"
+        "2385dd069acccb003f0fb6a4feca6ac6ca15bbb32d8615b3701d22830bd2bba2"
     )
 
     # Malformed inputs raise the SDK's ValueError instead of crashing the

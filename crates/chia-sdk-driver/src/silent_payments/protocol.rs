@@ -9,30 +9,29 @@ use chia_sdk_types::silent_payments::{
     CHIA_SP_INPUTS, CHIA_SP_SHARED_SECRET, ScalarField, tagged_hash,
 };
 use chia_sdk_utils::silent_payments::SilentPaymentError;
-use chia_sha2::Sha256;
 
 use crate::DriverError;
 
-/// The scanner's shared secret for a tweak point: `SHA256(serialize(scan_sk * tweak_point))`.
+/// The scanner's shared secret for a tweak point: `serialize(scan_sk * tweak_point)`, which goes
+/// straight into the tagged hash `"Chia_SP/SharedSecret"` as in BIP-352.
 /// `tweak_point` must be a valid non-identity point; [`super::scan_from_tweaks`] checks this.
 #[must_use]
-pub fn compute_shared_secret_from_tweak(scan_sk: &SecretKey, tweak_point: &PublicKey) -> [u8; 32] {
+pub fn compute_shared_secret_from_tweak(scan_sk: &SecretKey, tweak_point: &PublicKey) -> [u8; 48] {
     // The scalar bytes are held in a `ScalarField`, which zeroizes them on drop.
     let scalar = ScalarField::from_bytes_raw(scan_sk.to_bytes());
     let mut point = *tweak_point;
     point.scalar_multiply(scalar.as_bytes());
-    let mut h = Sha256::new();
-    h.update(point.to_bytes());
-    h.finalize()
+    point.to_bytes()
 }
 
 /// The output tweak `t_k` of output index `k`:
-/// `int(tagged_hash("Chia_SP/SharedSecret", shared_secret || ser32(k))) mod r`.
+/// `int(tagged_hash("Chia_SP/SharedSecret", serialize(S) || ser32(k))) mod r`, where `shared_secret`
+/// is `serialize(S)`.
 #[must_use]
-pub fn derive_output_tweak(shared_secret: &[u8; 32], k: u32) -> ScalarField {
-    let mut data = [0u8; 36];
-    data[..32].copy_from_slice(shared_secret);
-    data[32..].copy_from_slice(&k.to_be_bytes());
+pub fn derive_output_tweak(shared_secret: &[u8; 48], k: u32) -> ScalarField {
+    let mut data = [0u8; 52];
+    data[..48].copy_from_slice(shared_secret);
+    data[48..].copy_from_slice(&k.to_be_bytes());
     let hash = tagged_hash(CHIA_SP_SHARED_SECRET, &data);
     ScalarField::from_bytes_unsigned(hash)
 }
@@ -162,13 +161,13 @@ pub fn derive_one_time_puzzle_hash(
     one_time_puzzle_hash_from_tweak(spend_pk, &t_k)
 }
 
-/// The sender's side of the ECDH, `SHA256(serialize(input_hash * (a_sum * B_scan)))`: two point
+/// The sender's side of the ECDH, `serialize(input_hash * (a_sum * B_scan))`: two point
 /// multiplications, so the key sum stays inside `chia-bls`. Fails if either scalar is zero.
 fn sender_shared_secret(
     scan_pk: &PublicKey,
     aggregated_sender_sk: &SecretKey,
     input_hash: &ScalarField,
-) -> Result<[u8; 32], DriverError> {
+) -> Result<[u8; 48], DriverError> {
     if is_zero_key(aggregated_sender_sk) {
         return Err(DriverError::SilentPaymentZeroKeySum);
     }
@@ -180,9 +179,7 @@ fn sender_shared_secret(
     let mut point = *scan_pk;
     point.scalar_multiply(a_sum.as_bytes());
     point.scalar_multiply(input_hash.as_bytes());
-    let mut h = Sha256::new();
-    h.update(point.to_bytes());
-    Ok(h.finalize())
+    Ok(point.to_bytes())
 }
 
 /// `puzzle_hash_for_pk(B_m + t_k * G)`, failing if `t_k` is zero (the one-time
@@ -225,10 +222,11 @@ mod tests {
         hex!("5d759d2d97c03b1f6fe0657e91d25f6b7dd1311d6023271a1bcd35978a94a175");
     const TV1_INPUT_HASH: [u8; 32] =
         hex!("38a1c8379cceb0fbebfdf3016707e54a1c7e9d21afb9489b9cc58f6055cc9411");
-    const TV1_SHARED_SECRET: [u8; 32] =
-        hex!("d3ac1e8f651a73d2e20b43cb73fd6997de5504afbc04a2d4546a92d0020ba2c6");
+    const TV1_SHARED_SECRET: [u8; 48] = hex!(
+        "aa15516b2b572ebedcd3c048c07189485f8374449923389534125e99763845700d6d84d8edaf73b6516874d9a798de09"
+    );
     const TV1_PUZZLE_HASH: [u8; 32] =
-        hex!("23adba149dd9000d65e0f8e21b6975364cbe89a63caf56533df4b7664c21fbf5");
+        hex!("c634e0e39d1eac60ca7c7b04b8a91ab9f045c44f5bc5555d91f115d0861789db");
     /// TV1 aggregated sender SK — single-input, so equals the sole sender SK.
     /// Byte-identical to `TV4_SENDER_SK_0` below (TV1 single-input case and TV4
     /// first sender share the same reference fixture); kept under both names
@@ -280,7 +278,7 @@ mod tests {
     /// compile-error because `ScalarField` has no signed constructor.
     #[test]
     fn adversarial_ff32_scalar_reduces_unsigned() {
-        let shared_secret = [0xffu8; 32];
+        let shared_secret = [0xffu8; 48];
         let tweak = derive_output_tweak(&shared_secret, 0);
 
         // Sanity: the result IS a ScalarField (< r), so the first byte must
@@ -298,9 +296,9 @@ mod tests {
         assert_eq!(tweak.to_bytes(), tweak2.to_bytes());
 
         // Cross-check against the direct ScalarField::from_bytes_unsigned path.
-        let mut data = [0u8; 36];
-        data[..32].copy_from_slice(&shared_secret);
-        data[32..].copy_from_slice(&0u32.to_be_bytes());
+        let mut data = [0u8; 52];
+        data[..48].copy_from_slice(&shared_secret);
+        data[48..].copy_from_slice(&0u32.to_be_bytes());
         let expected = ScalarField::from_bytes_unsigned(tagged_hash(CHIA_SP_SHARED_SECRET, &data));
         assert_eq!(tweak.to_bytes(), expected.to_bytes());
     }

@@ -801,10 +801,10 @@ mod tests {
         };
         assert_eq!(
             v9.wrap(b32(
-                "df83709ebd837a46717cfb59cc3c75de70606ffb5e3499c202339cf9a5a20dd4"
+                "ab0528847001a333abd1e8d5df9079df45691c45d11d7ddf6b404dc7ceaf95f0"
             ))
             .unwrap(),
-            b32("cf9f1b5dbf2bd67fa0bb69a554e38c0f2d53877fe565f34f16a16df9f6fa18e5")
+            b32("0386bbd028ae2df0c71c8cc447eda233413181cd71fe9bf069bc1d46f137a065")
         );
 
         let v11 = SilentPaymentWrapper {
@@ -815,10 +815,10 @@ mod tests {
         };
         assert_eq!(
             v11.wrap(b32(
-                "4d3fbd4e5db29059a9f9e94474510a2e96f9d4017845ab5cea58bed984aa04a1"
+                "2cd352ed16100eace1dc6318a5f19914bad63dda3cfbfda8894d85eec3e09a83"
             ))
             .unwrap(),
-            b32("87b7f0ce1f5ed425c958cad384eb45754a7d02c7cbaa42b5f2d929f2a7d6eb4c")
+            b32("714225004deb0ac2e88a4a95572d61deaa8b49677149d4127793668a0462cb24")
         );
     }
 

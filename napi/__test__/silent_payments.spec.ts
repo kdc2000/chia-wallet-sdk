@@ -233,16 +233,16 @@ test("sender primitives and one-time key derivation (TV4)", (t) => {
   );
   t.is(
     toHex(puzzleHash),
-    "5d7fc7d7447c746cfb400e801a169fc7bfd1c13e03bc7866e6b743860a53ac6b",
+    "0ccc7588f5f840a69b93fa1dc0478e71c48c6be77e5ee9e2134e37b001e3f67e",
   );
 
   // The spend key holder completes a detection's tweak (here t_0 of TV4).
   const t0 = ScalarField.fromBytes(
-    fromHex("18fafd6001bef3fece078f469731b40a5f362994795f9ff6b9339aa235fee312"),
+    fromHex("1ccf1be05d9dadff148a0519d1e7720b62224564e682d241949d4c9929ba1d9d"),
   );
   t.is(
     toHex(SilentPayments.deriveOnetimeSk(keys.spendSk(), t0).toBytes()),
-    "6ccc3e13145fd561e438d1bb82954cebb63cfa9577ea15404987aa8e0f309399",
+    "70a05c93703e8f622abb478ebd4b0aecb9291665e50d478b24f15c8502ebce24",
   );
 });
 

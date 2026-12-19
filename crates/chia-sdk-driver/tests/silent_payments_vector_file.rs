@@ -55,7 +55,7 @@ const VECTORS: &str = include_str!("data/chip-0057/test_vectors.json");
 
 /// sha256 of the CHIP's vectors file, identical in every copy (the CHIPs
 /// repository, the reference implementation, and this SDK).
-const VECTORS_SHA256: &str = "c4fc3a776dd1805c0e2ea5bef486d17c68e8742e067131968eb0794bc0f85fb8";
+const VECTORS_SHA256: &str = "99e489c61f995f2fcda262e3e4650cb240a3392e95e0ecd87b12d5220449a674";
 
 // ─── Reading the file ───────────────────────────────────────────────────────
 
@@ -266,11 +266,11 @@ fn payment_as_sent(payment: &Value) {
         );
 
         // The shared secret, from the scanner's side of the ECDH.
-        let shared_secret = bytes::<32>(output, "shared_secret");
+        let shared_secret = bytes::<48>(output, "ecdh_point");
         assert_eq!(
             compute_shared_secret_from_tweak(&b_scan, &tweak_point),
             shared_secret,
-            "{at}: shared_secret"
+            "{at}: ecdh_point"
         );
 
         // t_k, P_k and the puzzle hash.
@@ -333,17 +333,11 @@ fn payment_as_sent(payment: &Value) {
 
         // The values the Extension to CATs adds to an output.
         if output.get("wrapper").is_some() {
-            // The ECDH point, b_scan * T, and shared_secret = sha256 of it.
+            // The ECDH point, b_scan * T, is the shared secret itself.
             let mut ecdh_point = tweak_point;
             ecdh_point.scalar_multiply(&b_scan.to_bytes());
             assert_eq!(ecdh_point, pk(output, "ecdh_point"), "{at}: ecdh_point");
-            let mut hasher = Sha256::new();
-            hasher.update(ecdh_point.to_bytes());
-            assert_eq!(
-                hasher.finalize(),
-                shared_secret,
-                "{at}: shared_secret = sha256(ecdh_point)"
-            );
+            assert_eq!(ecdh_point.to_bytes(), shared_secret, "{at}: shared secret = serialize(ecdh_point)");
 
             match w {
                 // XCH: no hint, no CAT inner puzzle.
@@ -783,14 +777,14 @@ fn vector_9_cat_output_found_only_under_the_wrapper_list() {
     assert_eq!(
         d.puzzle_hash,
         Bytes32::new(hex_literal::hex!(
-            "df83709ebd837a46717cfb59cc3c75de70606ffb5e3499c202339cf9a5a20dd4"
+            "ab0528847001a333abd1e8d5df9079df45691c45d11d7ddf6b404dc7ceaf95f0"
         ))
     );
     assert_eq!(d.puzzle_hash, bare);
     assert_eq!(
         d.coin().puzzle_hash,
         Bytes32::new(hex_literal::hex!(
-            "cf9f1b5dbf2bd67fa0bb69a554e38c0f2d53877fe565f34f16a16df9f6fa18e5"
+            "0386bbd028ae2df0c71c8cc447eda233413181cd71fe9bf069bc1d46f137a065"
         ))
     );
     assert_eq!(d.coin_id, Bytes32::from([9u8; 32]));
