@@ -73,6 +73,28 @@ fn vectors() -> Value {
     serde_json::from_str(VECTORS).expect("test_vectors.json is valid JSON")
 }
 
+/// `t_k = int(tagged_hash("Chia_SP/SharedSecret", serialize(S) || ser32(k))) mod r`, written out
+/// with SHA-256 and big integers alone: no function of the SDK's silent payment code is called.
+fn bare_t_k(point: &[u8], k: u32) -> [u8; 32] {
+    let r = num_bigint::BigUint::parse_bytes(
+        b"73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001",
+        16,
+    )
+    .expect("r");
+    let mut tag = Sha256::new();
+    tag.update(b"Chia_SP/SharedSecret");
+    let tag = tag.finalize();
+    let mut hasher = Sha256::new();
+    hasher.update(tag);
+    hasher.update(tag);
+    hasher.update(point);
+    hasher.update(k.to_be_bytes());
+    let reduced = (num_bigint::BigUint::from_bytes_be(&hasher.finalize()) % r).to_bytes_be();
+    let mut out = [0u8; 32];
+    out[32 - reduced.len()..].copy_from_slice(&reduced);
+    out
+}
+
 fn list<'a>(value: &'a Value, key: &str) -> &'a Vec<Value> {
     value[key]
         .as_array()
@@ -276,6 +298,20 @@ fn payment_as_sent(payment: &Value) {
         // t_k, P_k and the puzzle hash.
         let t_k = derive_output_tweak(&shared_secret, k);
         assert_eq!(t_k.to_bytes(), bytes::<32>(output, "t_k"), "{at}: t_k");
+        // The same value with no function of the SDK: the point goes into the tagged hash as it
+        // is, and hashing it first gives another value.
+        assert_eq!(
+            bare_t_k(&shared_secret, k),
+            bytes::<32>(output, "t_k"),
+            "{at}: t_k, written out"
+        );
+        let mut hasher = Sha256::new();
+        hasher.update(shared_secret);
+        assert_ne!(
+            bare_t_k(&hasher.finalize(), k),
+            bytes::<32>(output, "t_k"),
+            "{at}: t_k is not the hash of SHA256(serialize(S))"
+        );
         let onetime_pk = derive_onetime_pk(&address_spend_pk, &t_k).unwrap();
         assert_eq!(onetime_pk, pk(output, "onetime_pk"), "{at}: onetime_pk");
         let puzzle_hash = Bytes32::new(bytes(output, "puzzle_hash"));
