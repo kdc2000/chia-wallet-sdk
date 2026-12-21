@@ -159,6 +159,8 @@ export declare class ArbitrageSide {
   set nfts(value: Array<Uint8Array>)
   get options(): Array<Buffer>
   set options(value: Array<Uint8Array>)
+  get metadataSingletons(): Array<Buffer>
+  set metadataSingletons(value: Array<Uint8Array>)
 }
 
 export declare class AssertBeforeHeightAbsolute {
@@ -221,13 +223,15 @@ export declare class AssertedNotarizedPayment {
 
 export declare class AssertedPayment {
   clone(): AssertedPayment
-  constructor(asset: ClearSigningAsset, nonce: Uint8Array, payment: Payment, royaltyBasisPoints?: number | undefined | null)
+  constructor(asset: ClearSigningAsset, nonce: Uint8Array, payment: Payment, nonceBound: boolean, royaltyBasisPoints?: number | undefined | null)
   get asset(): ClearSigningAsset
   set asset(value: ClearSigningAsset)
   get nonce(): Buffer
   set nonce(value: Uint8Array)
   get payment(): Payment
   set payment(value: Payment)
+  get nonceBound(): boolean
+  set nonceBound(value: boolean)
   get royaltyBasisPoints(): number | null
   set royaltyBasisPoints(value: number | undefined | null)
 }
@@ -341,12 +345,15 @@ export declare class AssetInfo {
   insertCat(assetId: Uint8Array, info: CatAssetInfo): void
   insertNft(launcherId: Uint8Array, info: NftAssetInfo): void
   insertOption(launcherId: Uint8Array, info: OptionAssetInfo): void
+  insertMetadataSingleton(launcherId: Uint8Array, info: MetadataSingletonAssetInfo): void
   catAssetIds(): Array<Buffer>
   nftLauncherIds(): Array<Buffer>
   optionLauncherIds(): Array<Buffer>
   cat(assetId: Uint8Array): CatAssetInfo | null
   nft(launcherId: Uint8Array): NftAssetInfo | null
   option(launcherId: Uint8Array): OptionAssetInfo | null
+  metadataSingletonLauncherIds(): Array<Buffer>
+  metadataSingleton(launcherId: Uint8Array): MetadataSingletonAssetInfo | null
 }
 
 export declare class Auction {
@@ -354,6 +361,7 @@ export declare class Auction {
   bidAnnouncementId(bid: AuctionBid): Buffer
   bidActionSpend(clvm: Clvm, bid: AuctionBid, grace: boolean): Spend
   endActionSpend(clvm: Clvm, nft: Nft): Spend
+  buyNowActionSpends(clvm: Clvm, puzzleHash: Uint8Array, grace: boolean, nft: Nft): AuctionBuyNow
   cancelActionSpend(clvm: Clvm, nft: Nft): Spend
   cancelAuthorization(clvm: Clvm): Array<Program>
   unlockNft(clvm: Clvm, nft: Nft): Nft
@@ -397,6 +405,16 @@ export declare class AuctionBpsPayment {
   set puzzleHash(value: Uint8Array)
 }
 
+export declare class AuctionBuyNow {
+  clone(): AuctionBuyNow
+  get bid(): AuctionBid
+  set bid(value: AuctionBid)
+  get actionSpends(): Array<Spend>
+  set actionSpends(value: Array<Spend>)
+  get nft(): Nft
+  set nft(value: Nft)
+}
+
 export declare class AuctionChildState {
   clone(): AuctionChildState
   get state(): AuctionState
@@ -411,6 +429,7 @@ export declare class AuctionInfo {
   clone(): AuctionInfo
   royaltyBps(): bigint
   reserveAmountForBid(bidAmount: bigint): bigint | null
+  availableBuyNowPrice(): bigint | null
   bidActionHash(): Buffer
   endActionHash(): Buffer
   cancelActionHash(): Buffer
@@ -442,7 +461,7 @@ export declare class AuctionLaunch {
   reserveAssetId(): Buffer | null
   singletonPuzzleHash(): Buffer
   singletonAmount(): bigint
-  intoAuction(nftRoyalty: RoyaltyInfo, reserveLineageProof?: LineageProof | undefined | null): Auction
+  intoAuction(nft: Nft, reserveLineageProof?: LineageProof | undefined | null): Auction
 }
 
 export declare class AuctionPayments {
@@ -470,13 +489,15 @@ export declare class AuctionReserve {
 
 export declare class AuctionSettings {
   clone(): AuctionSettings
-  constructor(bidVerifier: AuctionBidVerifier, timings: AuctionTimings, payments: AuctionPayments)
+  constructor(bidVerifier: AuctionBidVerifier, timings: AuctionTimings, payments: AuctionPayments, buyNowPrice?: bigint | undefined | null)
   get bidVerifier(): AuctionBidVerifier
   set bidVerifier(value: AuctionBidVerifier)
   get timings(): AuctionTimings
   set timings(value: AuctionTimings)
   get payments(): AuctionPayments
   set payments(value: AuctionPayments)
+  get buyNowPrice(): bigint | null
+  set buyNowPrice(value: bigint | undefined | null)
 }
 
 export declare class AuctionState {
@@ -1039,6 +1060,18 @@ export declare class ClearSigningCat {
   set hiddenPuzzleHash(value: Uint8Array | undefined | null)
 }
 
+export declare class ClearSigningLimits {
+  clone(): ClearSigningLimits
+  static defaults(): ClearSigningLimits
+  constructor(maxCost: bigint, maxReveals: bigint, maxRevealBytes: bigint)
+  get maxCost(): bigint
+  set maxCost(value: bigint)
+  get maxReveals(): bigint
+  set maxReveals(value: bigint)
+  get maxRevealBytes(): bigint
+  set maxRevealBytes(value: bigint)
+}
+
 export declare class ClearSigningNft {
   clone(): ClearSigningNft
   constructor(launcherId: Uint8Array, metadata: Program, metadataUpdaterPuzzleHash: Uint8Array, royaltyPuzzleHash: Uint8Array, royaltyBasisPoints: number)
@@ -1052,6 +1085,13 @@ export declare class ClearSigningNft {
   set royaltyPuzzleHash(value: Uint8Array)
   get royaltyBasisPoints(): number
   set royaltyBasisPoints(value: number)
+}
+
+export declare class ClearSigningOptions {
+  clone(): ClearSigningOptions
+  constructor(allowUnboundP2ConditionsOrSingletonSpends: boolean)
+  get allowUnboundP2ConditionsOrSingletonSpends(): boolean
+  set allowUnboundP2ConditionsOrSingletonSpends(value: boolean)
 }
 
 export declare class Clvm {
@@ -1083,6 +1123,8 @@ export declare class Clvm {
   spendP2NextRewardDistributorEpoch(cat: Cat, info: P2NextRewardDistributorEpochCoinInfo, nextEpochStart: bigint, rewardDistributorInnerPuzzleHash: Uint8Array): CatSpend
   mintNfts(parentCoinId: Uint8Array, nftMints: Array<NftMint>): MintedNfts
   spendNft(nft: Nft, innerSpend: Spend): Nft
+  createEveMetadataSingleton(parentCoinId: Uint8Array, metadata: Program, metadataUpdaterPuzzleHash: Uint8Array, p2PuzzleHash: Uint8Array): CreatedMetadataSingleton
+  spendMetadataSingleton(metadataSingleton: MetadataSingleton, innerSpend: Spend): MetadataSingleton | null
   launchAuction(parentCoinId: Uint8Array, settings: AuctionSettings, reserve: AuctionReserve, nft: Nft): LaunchedAuction
   launchFusion(parentCoinId: Uint8Array, sideA: Array<Uint8Array>, sideB: Array<Uint8Array>): LaunchedFusion
   mintDatastore(parentCoinId: Uint8Array, metadata: DatastoreMetadata, ownerPuzzleHash: Uint8Array, delegatedPuzzles: Array<DelegatedPuzzle>): MintedDatastore
@@ -1140,9 +1182,9 @@ export declare class Clvm {
   sendMessage(mode: number, message: Uint8Array, data: Array<Program>): Program
   receiveMessage(mode: number, message: Uint8Array, data: Array<Program>): Program
   softfork(cost: bigint, rest: Program): Program
-  meltSingleton(): Program
+  meltSingleton(puzzleHash?: Uint8Array | undefined | null): Program
   transferNft(launcherId: Uint8Array | undefined | null, tradePrices: Array<TradePrice>, singletonInnerPuzzleHash?: Uint8Array | undefined | null): Program
-  runCatTail(program: Program, solution: Program): Program
+  runCatTail(puzzleHash: Uint8Array | undefined | null, program: Program, solution: Program): Program
   updateNftMetadata(updaterPuzzleReveal: Program, updaterSolution: Program): Program
   updateDatastoreMerkleRoot(newMerkleRoot: Uint8Array, memos: Array<Uint8Array>): Program
   parseChildStreamedAsset(coinSpend: CoinSpend): StreamedAssetParsingResult
@@ -1690,6 +1732,15 @@ export declare class CreatedDid {
   set parentConditions(value: Array<Program>)
 }
 
+export declare class CreatedMetadataSingleton {
+  clone(): CreatedMetadataSingleton
+  constructor(metadataSingleton: MetadataSingleton, parentConditions: Array<Program>)
+  get metadataSingleton(): MetadataSingleton
+  set metadataSingleton(value: MetadataSingleton)
+  get parentConditions(): Array<Program>
+  set parentConditions(value: Array<Program>)
+}
+
 export declare class CreatePuzzleAnnouncement {
   clone(): CreatePuzzleAnnouncement
   constructor(message: Uint8Array)
@@ -1724,6 +1775,7 @@ export declare class CustodyInfo {
   asP2Singleton(): P2SingletonInfo | null
   asDelegatedConditions(): Array<Program> | null
   asP2ConditionsOrSingleton(): P2ConditionsOrSingletonInfo | null
+  isMessageBound(): boolean
 }
 
 export declare class DaemonClient {
@@ -2541,7 +2593,9 @@ export declare class MedievalVaultInfo {
 
 export declare class MeltSingleton {
   clone(): MeltSingleton
-  constructor()
+  constructor(puzzleHash?: Uint8Array | undefined | null)
+  get puzzleHash(): Buffer | null
+  set puzzleHash(value: Uint8Array | undefined | null)
 }
 
 export declare class MemberConfig {
@@ -2620,6 +2674,44 @@ export declare class MerkleProof {
   set path(value: number)
   get proof(): Array<Buffer>
   set proof(value: Array<Uint8Array>)
+}
+
+export declare class MetadataSingleton {
+  clone(): MetadataSingleton
+  childProof(): Proof
+  child(p2PuzzleHash: Uint8Array, metadata: Program, amount?: bigint | undefined | null): MetadataSingleton
+  childWith(info: MetadataSingletonInfo, amount?: bigint | undefined | null): MetadataSingleton
+  constructor(coin: Coin, proof: Proof, info: MetadataSingletonInfo)
+  get coin(): Coin
+  set coin(value: Coin)
+  get proof(): Proof
+  set proof(value: Proof)
+  get info(): MetadataSingletonInfo
+  set info(value: MetadataSingletonInfo)
+}
+
+export declare class MetadataSingletonAssetInfo {
+  clone(): MetadataSingletonAssetInfo
+  constructor(metadata: Program, metadataUpdaterPuzzleHash: Uint8Array)
+  get metadata(): Program
+  set metadata(value: Program)
+  get metadataUpdaterPuzzleHash(): Buffer
+  set metadataUpdaterPuzzleHash(value: Uint8Array)
+}
+
+export declare class MetadataSingletonInfo {
+  clone(): MetadataSingletonInfo
+  innerPuzzleHash(): Buffer
+  puzzleHash(): Buffer
+  constructor(launcherId: Uint8Array, metadata: Program, metadataUpdaterPuzzleHash: Uint8Array, p2PuzzleHash: Uint8Array)
+  get launcherId(): Buffer
+  set launcherId(value: Uint8Array)
+  get metadata(): Program
+  set metadata(value: Program)
+  get metadataUpdaterPuzzleHash(): Buffer
+  set metadataUpdaterPuzzleHash(value: Uint8Array)
+  get p2PuzzleHash(): Buffer
+  set p2PuzzleHash(value: Uint8Array)
 }
 
 export declare class MetadataUpdate {
@@ -2847,6 +2939,7 @@ export declare class Offer {
   offeredXch(): Array<Coin>
   offeredCats(assetId: Uint8Array): Array<Cat>
   offeredNftLauncherIds(): Array<Buffer>
+  offeredMetadataSingletonLauncherIds(): Array<Buffer>
   offeredRoyalties(): Array<RoyaltyInfo>
   requestedRoyalties(): Array<RoyaltyInfo>
   offeredRoyaltyAmounts(): OfferAmounts
@@ -2898,6 +2991,9 @@ export declare class OptionAssetInfo {
 
 export declare class OptionContract {
   clone(): OptionContract
+  childProof(): Proof
+  child(p2PuzzleHash: Uint8Array): OptionContract
+  childWith(info: OptionInfo): OptionContract
   constructor(coin: Coin, proof: Proof, info: OptionInfo)
   get coin(): Coin
   set coin(value: Coin)
@@ -3029,6 +3125,8 @@ export declare class Outputs {
   did(id: Id): Did
   options(): Array<Id>
   option(id: Id): OptionContract
+  metadataSingletons(): Array<Id>
+  metadataSingleton(id: Id): MetadataSingleton
   fee(): bigint
   reservedFee(): bigint
   silentPaymentRequests(): RequestedPayments
@@ -3051,7 +3149,8 @@ export declare class P2ConditionsOrSingleton {
 
 export declare class P2ConditionsOrSingletonInfo {
   clone(): P2ConditionsOrSingletonInfo
-  constructor(launcherId: Uint8Array, nonce: bigint, conditions: Array<Program>, p2PuzzleHash: Uint8Array)
+  isMessageBound(): boolean
+  constructor(launcherId: Uint8Array, nonce: bigint, conditions: Array<Program>, p2PuzzleHash: Uint8Array, fixedPathVersion?: P2ConditionsOrSingletonVersion | undefined | null)
   get launcherId(): Buffer
   set launcherId(value: Uint8Array)
   get nonce(): bigint
@@ -3060,6 +3159,8 @@ export declare class P2ConditionsOrSingletonInfo {
   set conditions(value: Array<Program>)
   get p2PuzzleHash(): Buffer
   set p2PuzzleHash(value: Uint8Array)
+  get fixedPathVersion(): P2ConditionsOrSingletonVersion | null
+  set fixedPathVersion(value: P2ConditionsOrSingletonVersion | undefined | null)
 }
 
 export declare class P2NextRewardDistributorEpochCoinInfo {
@@ -3248,6 +3349,26 @@ export declare class ParsedMemos {
   set humanReadableMemos(value: Array<string>)
   get fixedConditions(): Array<Program> | null
   set fixedConditions(value: Array<Program> | undefined | null)
+}
+
+export declare class ParsedMetadataSingleton {
+  clone(): ParsedMetadataSingleton
+  constructor(metadataSingleton: MetadataSingleton, p2Puzzle: Puzzle, p2Solution: Program)
+  get metadataSingleton(): MetadataSingleton
+  set metadataSingleton(value: MetadataSingleton)
+  get p2Puzzle(): Puzzle
+  set p2Puzzle(value: Puzzle)
+  get p2Solution(): Program
+  set p2Solution(value: Program)
+}
+
+export declare class ParsedMetadataSingletonInfo {
+  clone(): ParsedMetadataSingletonInfo
+  constructor(info: MetadataSingletonInfo, p2Puzzle: Puzzle)
+  get info(): MetadataSingletonInfo
+  set info(value: MetadataSingletonInfo)
+  get p2Puzzle(): Puzzle
+  set p2Puzzle(value: Puzzle)
 }
 
 export declare class ParsedNft {
@@ -3480,6 +3601,7 @@ export declare class PendingSpend {
   isRevocation(): boolean
   asDid(): Did | null
   asNft(): Nft | null
+  asMetadataSingleton(): MetadataSingleton | null
   asOption(): OptionContract | null
 }
 
@@ -3570,7 +3692,7 @@ export declare class Program {
   unparse(): string
   serialize(): Buffer
   serializeWithBackrefs(): Buffer
-  run(solution: Program, maxCost: bigint, mempoolMode: boolean): Output
+  run(solution: Program, maxCost: bigint, mempoolMode: boolean, constants: ConsensusConstants, height?: number | undefined | null): Output
   curry(args: Array<Program>): Program
   uncurry(): CurriedProgram | null
   treeHash(): Buffer
@@ -3711,6 +3833,9 @@ export declare class Puzzle {
   parseNftInfo(): ParsedNftInfo | null
   parseNft(coin: Coin, solution: Program): ParsedNft | null
   parseChildNft(parentCoin: Coin, parentSolution: Program): Nft | null
+  parseMetadataSingletonInfo(): ParsedMetadataSingletonInfo | null
+  parseMetadataSingleton(coin: Coin, solution: Program): ParsedMetadataSingleton | null
+  parseChildMetadataSingleton(parentCoin: Coin, parentSolution: Program): MetadataSingleton | null
   parseDidInfo(): ParsedDidInfo | null
   parseDid(coin: Coin, solution: Program): ParsedDid | null
   parseChildDid(parentCoin: Coin, parentSolution: Program, coin: Coin): Did | null
@@ -3832,6 +3957,7 @@ export declare class RequestedPayments {
   addCat(assetId: Uint8Array, notarizedPayment: NotarizedPayment): void
   addNft(launcherId: Uint8Array, notarizedPayment: NotarizedPayment): void
   addOption(launcherId: Uint8Array, notarizedPayment: NotarizedPayment): void
+  addMetadataSingleton(launcherId: Uint8Array, notarizedPayment: NotarizedPayment): void
   xch(): Array<NotarizedPayment>
   catAssetIds(): Array<Buffer>
   cats(assetId: Uint8Array): Array<NotarizedPayment>
@@ -3839,6 +3965,8 @@ export declare class RequestedPayments {
   nfts(launcherId: Uint8Array): Array<NotarizedPayment>
   optionLauncherIds(): Array<Buffer>
   options(launcherId: Uint8Array): Array<NotarizedPayment>
+  metadataSingletonLauncherIds(): Array<Buffer>
+  metadataSingletons(launcherId: Uint8Array): Array<NotarizedPayment>
   amounts(): OfferAmounts
   actions(): Array<Action>
   assertions(assetInfo: AssetInfo): Array<Program>
@@ -3981,14 +4109,19 @@ export declare class RestrictionMemo {
 export declare class Reveals {
   clone(): Reveals
   constructor(clvm: Clvm)
+  static withLimits(clvm: Clvm, limits: ClearSigningLimits): Reveals
   static fromCoinSpends(clvm: Clvm, coinSpends: Array<CoinSpend>): Reveals
+  static fromCoinSpendsWithLimits(clvm: Clvm, coinSpends: Array<CoinSpend>, limits: ClearSigningLimits): Reveals
   revealCoinSpend(coinSpend: CoinSpend): void
   revealClawback(clawback: ClawbackV2): void
   revealP2ConditionsOrSingleton(p2: P2ConditionsOrSingleton): void
+  revealP2ConditionsOrSingletonFixedPath(p2: P2ConditionsOrSingleton, conditionsHash: Uint8Array): void
   revealBag(bag: SecureTheBag): void
+  revealPartialOffer(info: PartialOfferInfo): void
   revealVaultNonce(nonce: bigint): void
   revealSigningVault(custodyHash: Uint8Array, coin?: Coin | undefined | null): void
   revealControlledVault(coin: Coin, launcherId: Uint8Array, custodyHash: Uint8Array, delegatedSpend: Spend, recovery?: ControlledVaultRecovery | undefined | null): void
+  limits(): ClearSigningLimits
 }
 
 export declare class RewardChainBlock {
@@ -4584,7 +4717,9 @@ export declare class RpcClient {
 
 export declare class RunCatTail {
   clone(): RunCatTail
-  constructor(program: Program, solution: Program)
+  constructor(puzzleHash: Uint8Array | undefined | null, program: Program, solution: Program)
+  get puzzleHash(): Buffer | null
+  set puzzleHash(value: Uint8Array | undefined | null)
   get program(): Program
   set program(value: Program)
   get solution(): Program
@@ -4969,6 +5104,7 @@ export declare class Spends {
   addOfferedCoins(offer: Offer): void
   addDid(did: Did): void
   addNft(nft: Nft): void
+  addMetadataSingleton(metadataSingleton: MetadataSingleton): void
   addOption(option: OptionContract): void
   p2PuzzleHashes(): Array<Buffer>
   nonSettlementCoinIds(): Array<Buffer>
@@ -4976,6 +5112,7 @@ export declare class Spends {
   addRequiredCondition(condition: Program): void
   disableSettlementAssertions(): void
   returnUnplacedConditions(): void
+  returnTransactionConditions(): void
   selectedXchAmount(): bigint
   selectedAssetIds(): Array<Buffer>
   selectedCatAmount(assetId: Uint8Array): bigint
@@ -5185,6 +5322,7 @@ export declare class TransferType {
   isOffered(): boolean
   asOfferPreSplit(): OfferPreSplitInfo | null
   asSecureTheBag(): SecureTheBagInfo | null
+  asPartialOffer(): PartialOfferInfo | null
 }
 
 export declare class TweakData {
@@ -5361,7 +5499,7 @@ export type VDFProof = VdfProof
 
 export declare class VerifiedSpend {
   clone(): VerifiedSpend
-  constructor(asset: ParsedAsset, clawback: ClawbackInfo | undefined | null, custody: CustodyInfo, children: Array<ParsedChild>, revoked: boolean)
+  constructor(asset: ParsedAsset, clawback: ClawbackInfo | undefined | null, custody: CustodyInfo, children: Array<ParsedChild>, revoked: boolean, partialOffer?: PartialOfferInfo | undefined | null)
   get asset(): ParsedAsset
   set asset(value: ParsedAsset)
   get clawback(): ClawbackInfo | null
@@ -5372,6 +5510,8 @@ export declare class VerifiedSpend {
   set children(value: Array<ParsedChild>)
   get revoked(): boolean
   set revoked(value: boolean)
+  get partialOffer(): PartialOfferInfo | null
+  set partialOffer(value: PartialOfferInfo | undefined | null)
 }
 
 export declare class WrapperMemo {
@@ -5905,6 +6045,8 @@ export declare const enum P2ConditionsOrSingletonVersion {
 }
 
 export declare function parseVaultTransaction(clvm: Clvm, reveals: Reveals, launcherId: Uint8Array, delegatedSpend: Spend): VaultTransaction
+
+export declare function parseVaultTransactionWithOptions(clvm: Clvm, reveals: Reveals, launcherId: Uint8Array, delegatedSpend: Spend, options: ClearSigningOptions): VaultTransaction
 
 export declare function passkeyMemberHash(config: MemberConfig, publicKey: R1PublicKey, fastForward: boolean): Buffer
 

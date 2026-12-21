@@ -17,7 +17,8 @@
 //! - [`Deltas`] is the total [`Delta`] (input and output amount) of each asset across the actions,
 //!   used for coin selection before anything is spent.
 //! - [`Spends`] holds every coin being spent. Fungible assets (XCH and each CAT) are tracked as
-//!   [`FungibleSpends`], and each singleton (DID, NFT, or option contract) as [`SingletonSpends`].
+//!   [`FungibleSpends`], and each singleton (DID, NFT, option contract, or metadata singleton) as
+//!   [`SingletonSpends`].
 //!   Each individual spend has a [`SpendKind`], which is either a [`ConditionsSpend`] (the p2
 //!   puzzle outputs arbitrary conditions) or a [`SettlementSpend`] (the coin is locked in the
 //!   settlement payments puzzle and can only make notarized payments).
@@ -60,7 +61,9 @@
 //! together) are attached to a single conditions spend. If there's none, an intermediate coin is
 //! created to emit them, or with [`ConditionConfig::return_unplaced_conditions`] they're returned in
 //! [`Spends::unplaced_conditions`], so that another spend (such as a vault's delegated spend) can
-//! emit them.
+//! emit them. With [`ConditionConfig::return_transaction_conditions`], the payment assertions,
+//! optional conditions and reserved fee are always returned there, even if a spend could emit them,
+//! and only the required conditions are attached to a spend.
 //!
 //! # Example
 //!

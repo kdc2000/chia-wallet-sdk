@@ -103,7 +103,15 @@ Then run the quick checks for what you touched (`cargo test -p <crate>`, plus `p
 ## 5. When to stop
 
 - **Clean**: a round with no confirmed findings at major or above. Stop there; never start a round just for minor findings or nits.
-- **Out of rounds**: stop after round 3 even if findings remain, and list them in the report. If round 3's fixes were more than trivial, first run one more round with only the correctness reviewer, to check the fixes; fix what it confirms and report it, without another round. A change that still has major findings after three rounds usually has a design problem that another round won't fix, and the user should look.
+- **No progress**: the rounds are going in circles. Stop after fixing a round's findings if any of these holds:
+  - a confirmed finding is the same defect, in the same code, as one that an earlier round fixed, and that round's fix was a real attempt at it (not one the round knowingly left partial). A different bug in the same area doesn't count;
+  - the fixes are trading bugs back and forth: for three rounds in a row, every confirmed major-or-above finding is a regression that the previous round's fixes caused (it broke something that worked before the fix), and the fixes keep circling the same tension (fixing A breaks B, fixing B breaks A). New code having bugs of its own is normal and doesn't count: a finding that a fix is incomplete, misses an edge case or lacks a test is progress, so fix it and keep going;
+  - from round 5 on, the count of confirmed major-or-above findings went up in each of the last three rounds (for example 1, 2, 3, 4). A count that holds steady or wobbles doesn't count: rounds that each find and fix different real issues are making progress.
+
+  Don't stop on a hunch that the loop is circling: check the signal against the review log, and when it's borderline, run another round. Say in the report which signal held and the findings that tripped it. A loop that circles usually has a design problem that another round won't fix, and the user should look.
+- **Out of rounds**: stop after round 10 (or the limit the user gave) even if findings remain, and list them in the report.
+
+Before stopping for no progress or out of rounds, if the last round's fixes were more than trivial, run one more round with only the correctness reviewer, to check the fixes; fix what it confirms and report it, without another round.
 
 Whatever the stop, still run the final checks and open or update the PR, so the user has the work in hand.
 
@@ -143,14 +151,14 @@ cargo run -p pyo3-stub-generator; git diff --exit-code pyo3/chia_wallet_sdk.pyi
 ### Review rounds
 - Round 1: <n> findings, <n> confirmed. Caught: <the substantive ones, one line each>
 - Round 2: ...
-- Stopped because: <clean / out of rounds>
+- Stopped because: <clean / no progress (which signal) / out of rounds>
 
 ### Rejected findings
 - <finding> — <why it was rejected>
 
 ### Left for you
 - <each provisional decision: what you picked and why, the alternatives, and what switching would take>
-- <confirmed findings left unfixed, if the loop ran out of rounds>
+- <confirmed findings left unfixed, if the loop stopped for no progress or ran out of rounds>
 
 ### Checks
 <each final check and whether it passed; note changes to generated binding files and that they're intended>

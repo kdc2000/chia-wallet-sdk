@@ -3,7 +3,7 @@ use chia_sdk_types::Condition;
 use clvm_traits::{FromClvm, match_quote};
 use clvmr::{Allocator, NodePtr};
 
-use crate::{DriverError, Spend};
+use crate::{CostBudget, DriverError, Spend};
 
 /// Extracts the conditions of a delegated spend whose puzzle is a quoted list of conditions, or returns
 /// [`DriverError::InvalidDelegatedSpendFormat`]. The solution is ignored.
@@ -21,9 +21,19 @@ pub fn parse_delegated_spend(
     allocator: &Allocator,
     delegated_spend: Spend,
 ) -> Result<Vec<Condition>, DriverError> {
+    parse_delegated_spend_with_budget(allocator, delegated_spend, &mut CostBudget::unmetered())
+}
+
+/// Like [`parse_delegated_spend`], but charges the budget for parsing the conditions first.
+pub(crate) fn parse_delegated_spend_with_budget(
+    allocator: &Allocator,
+    delegated_spend: Spend,
+    budget: &mut CostBudget,
+) -> Result<Vec<Condition>, DriverError> {
     let (_, conditions) = <match_quote!(NodePtr)>::from_clvm(allocator, delegated_spend.puzzle)
         .map_err(|_| DriverError::InvalidDelegatedSpendFormat)?;
 
+    budget.charge_conditions(allocator, conditions)?;
     parse_conditions(allocator, conditions).ok_or(DriverError::InvalidDelegatedSpendFormat)
 }
 
@@ -33,9 +43,9 @@ pub fn parse_delegated_spend(
 /// A condition that doesn't match any other variant is kept as [`Condition::Other`] and is otherwise
 /// ignored, which is only safe if consensus ignores it too. So a condition with a known consensus
 /// opcode must parse as its variant. This rejects anything that only looks like a known condition,
-/// such as a negative `CREATE_COIN` amount other than the canonical `-113`, or a `-113` output with
-/// a puzzle hash (which only the singleton and CAT puzzles understand). Consensus would reject most
-/// of these anyways, and refusing the rest is always safe.
+/// such as a negative `CREATE_COIN` amount other than the canonical `-113`, or a `-113` output whose
+/// puzzle hash isn't nil or 32 bytes (which only the singleton and CAT puzzles understand). Consensus
+/// would reject most of these anyways, and refusing the rest is always safe.
 ///
 /// Two byte opcodes (and one byte opcodes that consensus doesn't know) are unknown conditions, which
 /// consensus ignores apart from their cost.

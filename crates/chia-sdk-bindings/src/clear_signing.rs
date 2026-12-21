@@ -4,13 +4,14 @@ use bindy::Result;
 use chia_protocol::{Bytes, Bytes32, Coin, CoinSpend};
 use chia_sdk_driver::{
     self as sdk, BagFormat, BagPayment, Bulletin, Cat, ClawbackPath, ClawbackV2,
-    ControlledVaultRecovery, DropCoin, P2ConditionsOrSingleton, SigningVault, SpendContext,
+    ClearSigningLimits, ClearSigningOptions, ControlledVaultRecovery, DropCoin,
+    P2ConditionsOrSingleton, P2ConditionsOrSingletonVersion, SigningVault, SpendContext,
     VaultAuthorization, VaultInfo, VaultMessageProof, VaultOutput, VaultVersion,
 };
 
 use crate::{
-    AsProgram, Clvm, Nft, NotarizedPayment, Payment, Program, SecureTheBag, Spend, Vault,
-    conditions_to_programs,
+    AsProgram, Clvm, Nft, NotarizedPayment, PartialOfferInfo, Payment, Program, SecureTheBag,
+    Spend, Vault, conditions_to_programs,
 };
 
 type SharedContext = Arc<Mutex<SpendContext>>;
@@ -29,14 +30,33 @@ impl Reveals {
         })
     }
 
+    pub fn with_limits(clvm: Clvm, limits: ClearSigningLimits) -> Result<Self> {
+        Ok(Self {
+            inner: Arc::new(Mutex::new(sdk::Reveals::with_limits(limits))),
+            clvm: clvm.0.clone(),
+        })
+    }
+
     pub fn from_coin_spends(clvm: Clvm, coin_spends: Vec<CoinSpend>) -> Result<Self> {
+        Self::from_coin_spends_with_limits(clvm, coin_spends, ClearSigningLimits::default())
+    }
+
+    pub fn from_coin_spends_with_limits(
+        clvm: Clvm,
+        coin_spends: Vec<CoinSpend>,
+        limits: ClearSigningLimits,
+    ) -> Result<Self> {
         let mut ctx = clvm.0.lock().unwrap();
-        let reveals = sdk::Reveals::from_coin_spends(&mut ctx, &coin_spends)?;
+        let reveals = sdk::Reveals::from_coin_spends_with_limits(&mut ctx, &coin_spends, limits)?;
 
         Ok(Self {
             inner: Arc::new(Mutex::new(reveals)),
             clvm: clvm.0.clone(),
         })
+    }
+
+    pub fn limits(&self) -> Result<ClearSigningLimits> {
+        Ok(self.inner.lock().unwrap().limits())
     }
 
     pub fn reveal_coin_spend(&self, coin_spend: CoinSpend) -> Result<()> {
@@ -61,8 +81,28 @@ impl Reveals {
         Ok(())
     }
 
+    pub fn reveal_p2_conditions_or_singleton_fixed_path(
+        &self,
+        p2: P2ConditionsOrSingleton,
+        conditions_hash: Bytes32,
+    ) -> Result<()> {
+        self.inner
+            .lock()
+            .unwrap()
+            .reveal_p2_conditions_or_singleton_fixed_path(p2, conditions_hash)?;
+        Ok(())
+    }
+
     pub fn reveal_bag(&self, bag: SecureTheBag) -> Result<()> {
         self.inner.lock().unwrap().reveal_bag(bag.0);
+        Ok(())
+    }
+
+    pub fn reveal_partial_offer(&self, info: PartialOfferInfo) -> Result<()> {
+        self.inner
+            .lock()
+            .unwrap()
+            .reveal_partial_offer(info.try_into()?);
         Ok(())
     }
 
@@ -107,11 +147,32 @@ pub fn parse_vault_transaction(
     launcher_id: Bytes32,
     delegated_spend: Spend,
 ) -> Result<VaultTransaction> {
+    parse_vault_transaction_with_options(
+        clvm,
+        reveals,
+        launcher_id,
+        delegated_spend,
+        ClearSigningOptions::default(),
+    )
+}
+
+pub fn parse_vault_transaction_with_options(
+    clvm: Clvm,
+    reveals: Reveals,
+    launcher_id: Bytes32,
+    delegated_spend: Spend,
+    options: ClearSigningOptions,
+) -> Result<VaultTransaction> {
     let reveals = reveals.inner.lock().unwrap().clone();
     let mut ctx = clvm.0.lock().unwrap();
 
-    let transaction =
-        sdk::parse_vault_transaction(reveals, &mut ctx, launcher_id, delegated_spend.into())?;
+    let transaction = sdk::parse_vault_transaction_with_options(
+        reveals,
+        &mut ctx,
+        launcher_id,
+        delegated_spend.into(),
+        options,
+    )?;
 
     VaultTransaction::from_sdk(&mut ctx, &clvm.0, transaction)
 }
@@ -188,6 +249,16 @@ pub fn verify_controlled_vault_signed_message(
         genesis_challenge,
         max_cost,
     )?)
+}
+
+pub trait ClearSigningLimitsExt: Sized {
+    fn defaults() -> Result<Self>;
+}
+
+impl ClearSigningLimitsExt for ClearSigningLimits {
+    fn defaults() -> Result<Self> {
+        Ok(Self::default())
+    }
 }
 
 pub trait VaultMessageProofExt: Sized {
@@ -356,6 +427,7 @@ pub struct VerifiedSpend {
     pub custody: CustodyInfo,
     pub children: Vec<ParsedChild>,
     pub revoked: bool,
+    pub partial_offer: Option<PartialOfferInfo>,
 }
 
 impl VerifiedSpend {
@@ -374,6 +446,7 @@ impl VerifiedSpend {
                 .map(|child| ParsedChild::from_sdk(ctx, clvm, child))
                 .collect::<Result<_>>()?,
             revoked: value.revoked,
+            partial_offer: value.partial_offer.map(Into::into),
         })
     }
 }
@@ -478,6 +551,7 @@ impl CustodyInfo {
                     nonce: info.nonce,
                     conditions: conditions_to_programs(ctx, clvm, &info.conditions)?,
                     p2_puzzle_hash: info.p2_puzzle_hash,
+                    fixed_path_version: info.fixed_path_version,
                 })
             }
         })
@@ -503,6 +577,14 @@ impl CustodyInfo {
             _ => None,
         })
     }
+
+    pub fn is_message_bound(&self) -> Result<bool> {
+        Ok(match self {
+            Self::P2Singleton(_) => true,
+            Self::P2ConditionsOrSingleton(info) => info.is_message_bound()?,
+            Self::DelegatedConditions(_) => false,
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -519,6 +601,13 @@ pub struct P2ConditionsOrSingletonInfo {
     pub nonce: usize,
     pub conditions: Vec<Program>,
     pub p2_puzzle_hash: Bytes32,
+    pub fixed_path_version: Option<P2ConditionsOrSingletonVersion>,
+}
+
+impl P2ConditionsOrSingletonInfo {
+    pub fn is_message_bound(&self) -> Result<bool> {
+        Ok(self.fixed_path_version == Some(P2ConditionsOrSingletonVersion::FixedPuzzleMember))
+    }
 }
 
 #[derive(Clone)]
@@ -575,6 +664,7 @@ pub enum TransferType {
     Offered,
     OfferPreSplit(OfferPreSplitInfo),
     SecureTheBag(SecureTheBagInfo),
+    PartialOffer(PartialOfferInfo),
 }
 
 impl TransferType {
@@ -606,6 +696,7 @@ impl TransferType {
                     })
                     .collect::<Result<_>>()?,
             }),
+            sdk::TransferType::PartialOffer(info) => Self::PartialOffer(info.into()),
         })
     }
 
@@ -631,6 +722,13 @@ impl TransferType {
     pub fn as_secure_the_bag(&self) -> Result<Option<SecureTheBagInfo>> {
         Ok(match self {
             Self::SecureTheBag(info) => Some(info.clone()),
+            _ => None,
+        })
+    }
+
+    pub fn as_partial_offer(&self) -> Result<Option<PartialOfferInfo>> {
+        Ok(match self {
+            Self::PartialOffer(info) => Some(*info),
             _ => None,
         })
     }
@@ -806,6 +904,7 @@ pub struct AssertedPayment {
     pub nonce: Bytes32,
     pub payment: Payment,
     pub royalty_basis_points: Option<u16>,
+    pub nonce_bound: bool,
 }
 
 impl AssertedPayment {
@@ -815,6 +914,7 @@ impl AssertedPayment {
             nonce: value.nonce,
             payment: value.payment.as_program(clvm),
             royalty_basis_points: value.royalty_basis_points,
+            nonce_bound: value.nonce_bound,
         }
     }
 }

@@ -24,7 +24,13 @@ pub struct Issuance {
     /// Whether the extra delta was authorized by a message from the vault, to a CAT whose TAIL is an everything
     /// with singleton TAIL of the vault itself (for a controlled vault, the controlled vault that sends the message).
     /// If not, the extra delta may be different when the transaction is included in a block, so it should not be
-    /// relied on.
+    /// relied on. It's also not verified if the spend isn't bound to the vault's message (see
+    /// [`CustodyInfo::is_message_bound`](crate::CustodyInfo::is_message_bound)), since another spend path could receive
+    /// the message instead without running the TAIL.
+    ///
+    /// A revocable CAT's other path could also receive the message without running the TAIL, so its issuance is only
+    /// verified if both of its paths are the vault's, or if every spend of the coin must run the TAIL. See
+    /// [`parse_vault_transaction`](crate::parse_vault_transaction).
     pub verified: bool,
 }
 
@@ -116,13 +122,13 @@ mod tests {
 
     #[rstest]
     #[case::two_tail_reveals(vec![
-        Condition::run_cat_tail(NodePtr::NIL, NodePtr::NIL),
-        Condition::run_cat_tail(NodePtr::NIL, NodePtr::NIL),
+        Condition::run_cat_tail(None, NodePtr::NIL, NodePtr::NIL),
+        Condition::run_cat_tail(None, NodePtr::NIL, NodePtr::NIL),
     ])]
-    #[case::melt(vec![Condition::melt_singleton()])]
+    #[case::melt(vec![Condition::melt_singleton(None)])]
     #[case::tail_reveal_and_melt(vec![
-        Condition::run_cat_tail(NodePtr::NIL, NodePtr::NIL),
-        Condition::melt_singleton(),
+        Condition::run_cat_tail(None, NodePtr::NIL, NodePtr::NIL),
+        Condition::melt_singleton(None),
     ])]
     fn test_invalid_tail_reveal(#[case] conditions: Vec<Condition>) {
         let allocator = Allocator::new();

@@ -79,6 +79,14 @@ pub enum DriverError {
     )]
     InvalidFusion,
 
+    /// The NFT state layer allows only one odd output (including a melt) and one update.
+    #[error("conflicting metadata singleton outputs or metadata updates")]
+    ConflictingMetadataSingletonConditions,
+
+    /// The singleton puzzle requires an odd eve amount.
+    #[error("the metadata singleton has an amount of {0}, but it must be odd")]
+    InvalidMetadataSingletonAmount(u64),
+
     /// A fusion is launched or parsed with an even singleton amount, which the singleton puzzle
     /// would never allow to be spent.
     #[error("the fusion singleton has an amount of {0}, but it must be odd")]
@@ -161,6 +169,27 @@ pub enum DriverError {
     /// be treated as the child of the singleton.
     #[error("expected even oracle fee, but it was odd")]
     OddOracleFee,
+
+    /// An offer used to fund a launch or a security coin doesn't offer any XCH.
+    #[error("offer doesn't offer any XCH")]
+    MissingOfferedXch,
+
+    /// The price of one `XCHandles` registration period is 0, so the number of periods paid for
+    /// can't be computed.
+    #[error("price of one registration period is 0")]
+    ZeroRegistrationPrice,
+
+    /// Two arguments that must describe the same items have different lengths, for example a
+    /// list of NFTs and the list of their proofs.
+    #[error("expected {expected} items in {argument}, but found {found}")]
+    LengthMismatch {
+        /// The argument with the wrong length.
+        argument: &'static str,
+        /// The length it must have.
+        expected: usize,
+        /// The length it had.
+        found: usize,
+    },
 
     /// The total of the `RESERVE_FEE` conditions in an offer doesn't fit in a [`u64`].
     #[error("fee overflow")]
@@ -271,7 +300,7 @@ pub enum DriverError {
     #[error("two settlement coins with the same puzzle hash make the same notarized payment")]
     DuplicateSettlementPayment,
 
-    /// A send or melt action for a singleton has an amount other than the singleton's amount.
+    /// A singleton action changes its total amount or creates multiple odd children.
     #[error("the amount does not match the amount of the singleton")]
     SingletonAmountMismatch,
 
@@ -283,6 +312,19 @@ pub enum DriverError {
     /// example, a trade price in an offer, or the total of the fees.
     #[error("the amount is too large to fit in a coin")]
     AmountOverflow,
+
+    /// Arithmetic on values parsed from a spend, or passed to a spend builder, overflowed,
+    /// underflowed or divided by zero. For example, a reward distributor withdrawal that removes
+    /// more rewards than its reward slot holds, or a payout with a precision of zero.
+    #[error("arithmetic overflow")]
+    ArithmeticOverflow,
+
+    /// A reward distributor commit incentives spend targets an epoch the puzzle can't reach from
+    /// the spent reward slot: the epoch length is zero, or the target epoch is before the slot's
+    /// epoch, isn't a whole number of epochs after it, or needs more reward slots than fit in a
+    /// block.
+    #[error("invalid reward distributor epoch")]
+    InvalidRewardDistributorEpoch,
 
     /// [`Spends::finish_with_keys`](crate::Spends::finish_with_keys) wasn't given a public key for
     /// one of the p2 puzzle hashes being spent.
@@ -328,8 +370,9 @@ pub enum DriverError {
     #[error("error when decoding address: {0}")]
     Decode(#[from] chia_sdk_utils::Bech32Error),
 
-    /// A requested payment in an offer isn't XCH, a CAT, an NFT, or an option contract with the
-    /// settlement payments puzzle as its p2 puzzle.
+    /// A requested payment in an offer isn't XCH, a CAT, an NFT, an option contract, or a
+    /// [`MetadataSingleton`](crate::MetadataSingleton) with the settlement payments puzzle as its p2
+    /// puzzle.
     #[error("requested payment is for an unsupported asset")]
     UnsupportedRequestedAsset,
 
@@ -338,13 +381,13 @@ pub enum DriverError {
     #[error("incompatible asset info")]
     IncompatibleAssetInfo,
 
-    /// A requested CAT, NFT, or option contract has no entry in the
+    /// A requested CAT or singleton has no entry in the
     /// [`AssetInfo`](crate::AssetInfo), so its settlement puzzle hash or royalty can't be
     /// calculated.
     #[error("missing required singleton asset info")]
     MissingAssetInfo,
 
-    /// Offers being combined both offer the same coin, NFT, or option contract.
+    /// Offers being combined both offer the same coin or singleton.
     #[error("conflicting inputs in offers")]
     ConflictingOfferInputs,
 
@@ -395,6 +438,26 @@ pub enum DriverError {
         bps: u64,
     },
 
+    /// An auction's buy now price is below its minimum bid. Since a bid at the buy now price skips
+    /// the bid verifier, it would undercut the minimum bid. This includes `Some(0)`, which would be
+    /// curried in the same way as `None`.
+    #[error(
+        "the auction's buy now price of {buy_now_price} is below the minimum bid of {minimum_bid}"
+    )]
+    AuctionBuyNowPriceBelowMinimumBid {
+        /// The buy now price.
+        buy_now_price: u64,
+        /// The minimum bid.
+        minimum_bid: u64,
+    },
+
+    /// An auction can't be bought now, since it has no buy now price, has ended, or already has a
+    /// winning bid at the buy now price.
+    #[error(
+        "the auction can't be bought now, since it has no buy now price, has ended, or has a bid at it"
+    )]
+    AuctionBuyNowUnavailable,
+
     /// Two of an auction's payments (the buyer's premium, the commission, and the payout) have the
     /// same puzzle hash, so they could be identical coins and the auction couldn't be ended.
     #[error("puzzle hash {0} receives more than one payment when the auction ends")]
@@ -419,7 +482,28 @@ pub enum DriverError {
     #[error("the auction reserve must be an empty coin locked by the auction")]
     InvalidAuctionReserve,
 
-    /// The NFT passed to `Launcher::launch_auction` isn't locked by the auction's lock puzzle hash.
+    /// The NFT passed to `AuctionLaunch::into_auction` isn't the coin at the memo's NFT coin id, or
+    /// its info doesn't match its puzzle hash.
+    #[error("the NFT isn't the coin locked by the auction")]
+    AuctionNftMismatch,
+
+    /// A bid's puzzle hash is the settlement payments puzzle hash or the auction's lock puzzle hash.
+    /// Anyone could take a refund or NFT sent to the settlement payments puzzle hash, and nobody
+    /// could spend one sent to the lock puzzle hash.
+    #[error("puzzle hash {0} can't receive an auction bid's refund or NFT")]
+    ReservedAuctionBidPuzzleHash(Bytes32),
+
+    /// Buying an auction now in a single spend would create two identical coins from the reserve,
+    /// since the refund of the current winning bid has the same puzzle hash and amount as one of
+    /// the payments. The bid at the buy now price must be placed on its own, and the auction ended
+    /// in a later spend.
+    #[error(
+        "buying the auction now in one spend would create the coin {0} twice, so place the bid at the buy now price on its own and end the auction in a later spend"
+    )]
+    AuctionBuyNowDuplicateOutput(Bytes32),
+
+    /// The NFT passed to `Launcher::launch_auction` or `AuctionLaunch::into_auction` isn't locked by
+    /// the auction's lock puzzle hash.
     #[error("the NFT must be locked by the auction before it's launched")]
     AuctionNftNotLocked,
 
@@ -466,6 +550,21 @@ pub enum DriverError {
     #[error("nested clawbacks are not allowed")]
     NestedClawback,
 
+    /// When clear signing, the maker path of a revealed partial offer is itself a revealed clawback or partial offer,
+    /// which isn't supported.
+    #[error("a partial offer's maker path can't be a clawback or another partial offer")]
+    NestedPartialOffer,
+
+    /// When clear signing, a coin with the p2 puzzle hash of a revealed partial offer doesn't have the full puzzle hash
+    /// that its terms produce for the offered asset, so the terms don't describe the coin.
+    #[error("partial offer terms don't match the coin's puzzle hash")]
+    WrongPartialOfferPuzzleHash,
+
+    /// When clear signing, the vault creates a revealed partial offer whose maker isn't one of the vault's known p2
+    /// puzzle hashes, so the requested asset would be paid to someone else.
+    #[error("partial offer maker isn't one of the vault's p2 puzzle hashes")]
+    WrongPartialOfferMaker,
+
     /// A coin spend has a custody puzzle that clear signing doesn't recognize, but the vault sent
     /// it a message.
     #[error("linked spend has unknown custody puzzle but was sent a message")]
@@ -503,6 +602,12 @@ pub enum DriverError {
     #[error("asserted requested payment is for an option contract, which can't be clear signed")]
     UnsupportedAssertedOptionPayment,
 
+    /// When clear signing, the transaction asserts a requested payment of a
+    /// [`MetadataSingleton`](crate::MetadataSingleton) (such as an NFT0 or data layer store),
+    /// which can't be reported as a clear signing asset.
+    #[error("asserted requested payment is for a metadata singleton, which can't be clear signed")]
+    UnsupportedAssertedMetadataSingletonPayment,
+
     /// A coin spend requires a message from the vault, but none was sent to it.
     #[error("missing message for linked custody puzzle")]
     MissingVaultMessage,
@@ -512,10 +617,22 @@ pub enum DriverError {
     #[error("multiple vault messages matched the same custody slot")]
     DuplicateVaultMessage,
 
+    /// The conditions of a spend authorized by a vault message receive another message. The extra
+    /// one could receive the vault's message to the same coin from a second vault transaction (one
+    /// that approves other conditions), letting one spend satisfy both.
+    #[error("conditions of a spend authorized by a vault message receive another message")]
+    UnexpectedReceiveMessage,
+
     /// An offer pre-split coin is linked to a different vault launcher id than the vault being
     /// clear signed.
     #[error("wrong linked offer launcher id")]
     WrongLinkedOfferLauncherId,
+
+    /// The fixed conditions of an offer pre-split coin, which anyone can spend the coin with, do
+    /// something other than create settlement coins: they create a coin at another puzzle hash (or
+    /// an XCH coin from an NFT), or melt the coin or run a TAIL.
+    #[error("offer pre-split fixed conditions may only create settlement coins")]
+    InvalidOfferPreSplitConditions,
 
     /// A p2 conditions or singleton spend doesn't assert its own coin id, so the spend path could
     /// be swapped without invalidating the vault's message.
@@ -663,6 +780,43 @@ pub enum DriverError {
     #[cfg(feature = "chip-0057")]
     #[error("the settled silent payment entries of a party disagree on the nonce or the payer")]
     SilentPaymentSettlementMismatch,
+
+    /// The conditions hash (of the list, not quoted) revealed for a p2 conditions or singleton puzzle doesn't match its
+    /// fixed path in any version.
+    #[error("conditions hash does not match the p2 conditions or singleton fixed path")]
+    WrongP2ConditionsOrSingletonFixedPath,
+
+    /// A p2 conditions or singleton spend isn't bound to the vault's message, because its fixed path wasn't revealed
+    /// as the fixed puzzle member version, and the clear signing options don't allow such spends.
+    #[error(
+        "p2 conditions or singleton spend is not bound to the vault's message, since its fixed path wasn't revealed as the fixed puzzle member version"
+    )]
+    UnboundP2ConditionsOrSingletonSpend,
+
+    /// Parsing untrusted spends for clear signing used more than the cost budget, which is
+    /// [`ClearSigningLimits::max_cost`](crate::ClearSigningLimits::max_cost). It's shared by every puzzle that's run
+    /// while parsing them, and by walking values that may stand for large trees.
+    #[error("the cost budget for parsing untrusted spends was exceeded")]
+    CostBudgetExceeded,
+
+    /// A puzzle that was run while parsing untrusted spends for clear signing failed, which used up the cost budget,
+    /// since its cost isn't known, and something else was then run or walked. This happens even if the spend that
+    /// failed isn't linked to the vault, and raising the budget doesn't help: the failing spend makes the transaction
+    /// invalid.
+    #[error(
+        "a puzzle in a revealed spend failed, which used up the cost budget for parsing untrusted spends"
+    )]
+    FailedPuzzleUsedUpCostBudget,
+
+    /// More coin spends or controlled vaults were revealed for clear signing than
+    /// [`ClearSigningLimits::max_reveals`](crate::ClearSigningLimits::max_reveals) allows.
+    #[error("too many spends were revealed for clear signing")]
+    TooManyReveals,
+
+    /// The puzzle reveals and solutions of the coin spends revealed for clear signing are larger in total than
+    /// [`ClearSigningLimits::max_reveal_bytes`](crate::ClearSigningLimits::max_reveal_bytes) allows.
+    #[error("the spends revealed for clear signing are too large")]
+    RevealsTooLarge,
 
     /// A stream payment time is before the last payment time, or the stream has already ended.
     #[error("stream payment time is before the last payment time, or the stream has already ended")]
@@ -879,4 +1033,24 @@ pub enum DriverError {
     /// A secured mint without a melt public key can't melt its pre-launcher coin.
     #[error("the secured mint has no melt public key, so its pre-launcher can't be melted")]
     NoMeltPublicKey,
+}
+
+#[cfg(feature = "action-layer")]
+impl DriverError {
+    /// Returns [`DriverError::LengthMismatch`] if `found` isn't `expected`.
+    pub(crate) fn check_length(
+        argument: &'static str,
+        expected: usize,
+        found: usize,
+    ) -> Result<(), Self> {
+        if expected == found {
+            Ok(())
+        } else {
+            Err(Self::LengthMismatch {
+                argument,
+                expected,
+                found,
+            })
+        }
+    }
 }

@@ -169,7 +169,11 @@ fn derive_silent_payment_outputs(
 ) -> Result<Vec<Bytes32>, DriverError> {
     // CHIP-0057 "Eligible Spends": a cycle through any other spend would not bind the coins on
     // either side of it.
-    if !spends.dids.is_empty() || !spends.nfts.is_empty() || !spends.options.is_empty() {
+    if !spends.dids.is_empty()
+        || !spends.nfts.is_empty()
+        || !spends.options.is_empty()
+        || !spends.metadata_singletons.is_empty()
+    {
         return Err(DriverError::SilentPaymentIneligibleAssetBundle);
     }
     if spends
@@ -526,9 +530,10 @@ impl Spends<Unfinished> {
                     }),
                 })
             }
-            SpendPosition::Did(..) | SpendPosition::Nft(..) | SpendPosition::OptionContract(..) => {
-                None
-            }
+            SpendPosition::Did(..)
+            | SpendPosition::Nft(..)
+            | SpendPosition::OptionContract(..)
+            | SpendPosition::MetadataSingleton(..) => None,
         }
     }
 }

@@ -7,6 +7,7 @@
 pub mod action_system;
 mod actions;
 mod clear_signing;
+mod cost_budget;
 mod driver_error;
 mod hashed_ptr;
 mod internal_custody;
@@ -26,6 +27,7 @@ pub mod silent_payments;
 pub use action_system::*;
 pub use actions::*;
 pub use clear_signing::*;
+pub(crate) use cost_budget::{CostBudget, STEP_COST};
 pub use driver_error::*;
 pub use hashed_ptr::*;
 pub use internal_custody::*;

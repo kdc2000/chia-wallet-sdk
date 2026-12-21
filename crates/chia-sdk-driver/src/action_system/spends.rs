@@ -11,9 +11,9 @@ use indexmap::IndexMap;
 
 use crate::{
     Action, Asset, Cat, CatSpend, ConditionsSpend, Delta, Deltas, Did, DriverError, FungibleSpend,
-    FungibleSpends, Id, Layer, Nft, OptionContract, Relation, SettlementLayer, SingletonSpends,
-    Spend, SpendAction, SpendContext, SpendKind, SpendWithConditions, SpendableAsset,
-    StandardLayer,
+    FungibleSpends, Id, Layer, MetadataSingleton, Nft, OptionContract, Relation, SettlementLayer,
+    SingletonSpends, Spend, SpendAction, SpendContext, SpendKind, SpendWithConditions,
+    SpendableAsset, StandardLayer,
 };
 
 /// The coins being spent in a transaction, and what each of them will output.
@@ -35,6 +35,9 @@ pub struct Spends<S = Unfinished> {
     pub nfts: IndexMap<Id, SingletonSpends<Nft>>,
     /// The spends of each option contract, keyed by launcher id or by the action that minted it.
     pub options: IndexMap<Id, SingletonSpends<OptionContract>>,
+    /// The spends of each metadata singleton (such as an NFT0 NFT or data layer store), keyed by
+    /// launcher id.
+    pub metadata_singletons: IndexMap<Id, SingletonSpends<MetadataSingleton>>,
     /// The p2 puzzle hash of coins that are created and spent within the transaction, for example
     /// to emit conditions when no other spend can. The caller must be able to spend it.
     pub intermediate_puzzle_hash: Bytes32,
@@ -43,12 +46,14 @@ pub struct Spends<S = Unfinished> {
     /// The coins created so far, which are returned when the transaction is finished.
     pub outputs: Outputs,
     /// Conditions that aren't tied to a specific coin, which are attached to a single spend by
-    /// [`Spends::prepare`].
+    /// [`Spends::prepare`], or returned in [`Spends::unplaced_conditions`], depending on the
+    /// [`ConditionConfig`] flags.
     pub conditions: ConditionConfig,
-    /// The transaction-wide conditions that [`Spends::prepare`] couldn't attach to any spend, when
-    /// [`ConditionConfig::return_unplaced_conditions`] is set. The caller must emit them from a
-    /// spend of its own, such as a vault's delegated spend. This is empty until the spends are
-    /// prepared.
+    /// The transaction-wide conditions that [`Spends::prepare`] didn't attach to any spend: those
+    /// it couldn't attach when [`ConditionConfig::return_unplaced_conditions`] is set, and those
+    /// returned by [`ConditionConfig::return_transaction_conditions`]. The caller must emit them
+    /// from a spend of its own, such as a vault's delegated spend. This is empty until the spends
+    /// are prepared.
     pub unplaced_conditions: Conditions,
     /// The CHIP-0057 silent payments that have been applied, which
     /// [`Spends::prepare_with_silent_payment_keys`] derives the outputs of.
@@ -61,7 +66,9 @@ pub struct Spends<S = Unfinished> {
 /// payments.
 #[derive(Debug, Default, Clone)]
 pub struct ConditionConfig {
-    /// Conditions that are only included if there's already a spend that can emit them.
+    /// Conditions that are only included if there's already a spend that can emit them. With
+    /// [`return_transaction_conditions`](Self::return_transaction_conditions), they're always
+    /// returned, since the caller's own spend can emit them.
     pub optional: Conditions,
     /// Conditions that must be included, even if an intermediate coin has to be created to emit them.
     pub required: Conditions,
@@ -77,6 +84,21 @@ pub struct ConditionConfig {
     /// payments made by the settlement coins itself, rather than spending an intermediate coin. The
     /// returned conditions include the optional conditions, since there is a spend to emit them.
     pub return_unplaced_conditions: bool,
+    /// Always returns the settlement payment assertions, the optional conditions, and the
+    /// `RESERVE_FEE` condition for [`Outputs::reserved_fee`] in [`Spends::unplaced_conditions`],
+    /// rather than attaching them to the first spend that can emit conditions.
+    ///
+    /// This is for callers that make another spend in the same transaction which isn't part of the
+    /// [`Spends`] (such as the delegated spend of a vault), and want the conditions emitted from it
+    /// whether or not any coin spend could emit them. For example, a vault whose first coin spend
+    /// is a revocable CAT can't rely on that spend's conditions, since the issuer could revoke the
+    /// coin instead.
+    ///
+    /// The [`required`](Self::required) conditions are still placed on a coin spend as usual
+    /// (creating an intermediate coin if there's none), since they may be specific to that coin.
+    /// If [`return_unplaced_conditions`](Self::return_unplaced_conditions) is also set and there's
+    /// no spend to place them on, they're returned too, ahead of the other conditions.
+    pub return_transaction_conditions: bool,
 }
 
 /// The coins created by a transaction.
@@ -92,6 +114,8 @@ pub struct Outputs {
     pub nfts: IndexMap<Id, Nft>,
     /// The final coin of each option contract that wasn't exercised.
     pub options: IndexMap<Id, OptionContract>,
+    /// The final coin of each metadata singleton.
+    pub metadata_singletons: IndexMap<Id, MetadataSingleton>,
     /// The total fee paid by [`Action::fee`](crate::Action::fee).
     pub fee: u64,
     /// The part of the fee that is asserted with a `RESERVE_FEE` condition.
@@ -115,6 +139,7 @@ pub(crate) enum SpendPosition {
     Did(Id, usize),
     Nft(Id, usize),
     OptionContract(Id, usize),
+    MetadataSingleton(Id, usize),
 }
 
 /// The state of [`Spends`] while actions are being applied.
@@ -144,6 +169,7 @@ impl Spends<Unfinished> {
             dids: IndexMap::new(),
             nfts: IndexMap::new(),
             options: IndexMap::new(),
+            metadata_singletons: IndexMap::new(),
             intermediate_puzzle_hash,
             change_puzzle_hash,
             outputs: Outputs::default(),
@@ -168,6 +194,11 @@ impl Spends<Unfinished> {
     /// Everything created by the revocation spend (payments, change, and intermediate coins) is
     /// wrapped in the same revocation layer and hinted with its p2 puzzle hash, so the outputs
     /// remain revocable. Any value that isn't sent elsewhere is returned to the change puzzle hash.
+    ///
+    /// The TAIL is never run by the revocation spend, since the owner could consume the TAIL's
+    /// message without running it. An [`Action::run_tail`] (to melt the revoked CAT, for example)
+    /// is run by an intermediate child instead, whose p2 puzzle hash is the hidden puzzle hash. See
+    /// [`FungibleSpends::run_tail_source`].
     ///
     /// Returns [`DriverError::NotRevocable`] if the CAT doesn't have a hidden puzzle.
     pub fn add_for_revocation(&mut self, cat: Cat) -> Result<(), DriverError> {
@@ -266,6 +297,24 @@ impl Spends<Unfinished> {
             }
         }
 
+        for (&id, singleton) in &mut self.metadata_singletons {
+            if let Some(change) =
+                singleton.finalize(ctx, self.intermediate_puzzle_hash, self.change_puzzle_hash)?
+            {
+                self.outputs.metadata_singletons.insert(id, change);
+            }
+
+            // Settlement can also pay even amounts in XCH. Singleton deltas don't
+            // contribute to XCH change, so any shortfall would become a fee.
+            for item in &singleton.lineage {
+                if let SpendKind::Settlement(spend) = &item.kind
+                    && spend.payment_amount() != u128::from(item.asset.coin.amount)
+                {
+                    return Err(DriverError::SingletonAmountMismatch);
+                }
+            }
+        }
+
         Ok(())
     }
 
@@ -294,12 +343,18 @@ impl Spends<Unfinished> {
             }
         }
 
+        for singleton in self.metadata_singletons.values() {
+            for item in &singleton.lineage {
+                payment_assertions.extend_from_slice(&item.payment_assertions);
+            }
+        }
+
         payment_assertions
     }
 
     /// The spends that [`Spends::prepare`] emits conditions from and links with the [`Relation`]:
     /// every XCH conditions spend, then the first conditions spend of each CAT asset, then the last
-    /// conditions spend of each DID, NFT and option lineage. The first of them emits the
+    /// conditions spend of each DID, NFT, option and metadata singleton lineage. The first of them emits the
     /// transaction-wide conditions.
     pub(crate) fn conditions_spend_positions(&self) -> Vec<SpendPosition> {
         let mut positions = Vec::new();
@@ -343,6 +398,16 @@ impl Spends<Unfinished> {
                 .rposition(|item| item.kind.is_conditions())
             {
                 positions.push(SpendPosition::OptionContract(id, index));
+            }
+        }
+
+        for (&id, singleton) in &self.metadata_singletons {
+            if let Some(index) = singleton
+                .lineage
+                .iter()
+                .rposition(|item| item.kind.is_conditions())
+            {
+                positions.push(SpendPosition::MetadataSingleton(id, index));
             }
         }
 
@@ -410,11 +475,28 @@ impl Spends<Unfinished> {
                     )
                 })
         });
+        let metadata_singletons =
+            self.metadata_singletons
+                .iter_mut()
+                .flat_map(|(&id, singleton)| {
+                    singleton
+                        .lineage
+                        .iter_mut()
+                        .enumerate()
+                        .map(move |(index, item)| {
+                            (
+                                SpendPosition::MetadataSingleton(id, index),
+                                item.asset.coin,
+                                &mut item.kind,
+                            )
+                        })
+                });
 
         xch.chain(cats)
             .chain(dids)
             .chain(nfts)
             .chain(options)
+            .chain(metadata_singletons)
             .filter_map(move |(position, coin, kind)| {
                 if !selected.contains(&position) {
                     return None;
@@ -434,23 +516,37 @@ impl Spends<Unfinished> {
     /// intermediate puzzle hash so that it can be spent to emit them. If
     /// [`ConditionConfig::return_unplaced_conditions`] is set, they're returned in
     /// [`Spends::unplaced_conditions`] instead.
+    ///
+    /// If [`ConditionConfig::return_transaction_conditions`] is set, only the required conditions
+    /// are placed this way, and the rest are always returned in [`Spends::unplaced_conditions`].
     fn emit_conditions(&mut self, ctx: &mut SpendContext) -> Result<(), DriverError> {
-        self.unplaced_conditions = Conditions::new();
+        let payment_assertions = if self.conditions.disable_settlement_assertions {
+            vec![]
+        } else {
+            self.payment_assertions()
+        };
 
-        let mut conditions = self.conditions.required.clone().extend(
-            if self.conditions.disable_settlement_assertions {
-                vec![]
-            } else {
-                self.payment_assertions()
-            },
-        );
+        // With `return_transaction_conditions`, only the required conditions are placed on a spend,
+        // and the rest are always returned for the caller to emit.
+        let required = !self.conditions.required.is_empty()
+            || (!self.conditions.return_transaction_conditions
+                && (!payment_assertions.is_empty() || self.outputs.reserved_fee > 0));
 
-        let required = !conditions.is_empty() || self.outputs.reserved_fee > 0;
-
-        conditions = conditions.extend(self.conditions.optional.clone());
+        let mut transaction_conditions = Conditions::new()
+            .extend(payment_assertions)
+            .extend(self.conditions.optional.clone());
 
         if self.outputs.reserved_fee > 0 {
-            conditions = conditions.reserve_fee(self.outputs.reserved_fee);
+            transaction_conditions = transaction_conditions.reserve_fee(self.outputs.reserved_fee);
+        }
+
+        let mut conditions = self.conditions.required.clone();
+
+        if self.conditions.return_transaction_conditions {
+            self.unplaced_conditions = transaction_conditions;
+        } else {
+            self.unplaced_conditions = Conditions::new();
+            conditions = conditions.extend(transaction_conditions);
         }
 
         if let Some((_, spend)) = self.iter_conditions_spends().next() {
@@ -459,7 +555,7 @@ impl Spends<Unfinished> {
         }
 
         if self.conditions.return_unplaced_conditions {
-            self.unplaced_conditions = conditions;
+            self.unplaced_conditions = conditions.extend(mem::take(&mut self.unplaced_conditions));
             return Ok(());
         }
 
@@ -513,6 +609,18 @@ impl Spends<Unfinished> {
         for option in self.options.values_mut() {
             if let Some(mut item) =
                 option.intermediate_fungible_xch_spend(ctx, intermediate_puzzle_hash)?
+            {
+                let emitted = try_add_conditions(&mut item.kind, &mut conditions);
+                self.xch.items.push(item);
+                if emitted {
+                    return Ok(());
+                }
+            }
+        }
+
+        for singleton in self.metadata_singletons.values_mut() {
+            if let Some(mut item) =
+                singleton.intermediate_fungible_xch_spend(ctx, intermediate_puzzle_hash)?
             {
                 let emitted = try_add_conditions(&mut item.kind, &mut conditions);
                 self.xch.items.push(item);
@@ -624,6 +732,12 @@ impl Spends<Unfinished> {
             }
         }
 
+        for (_, singleton) in &self.metadata_singletons {
+            for item in &singleton.lineage {
+                p2_puzzle_hashes.push(item.asset.p2_puzzle_hash());
+            }
+        }
+
         p2_puzzle_hashes
     }
 
@@ -669,6 +783,14 @@ impl Spends<Unfinished> {
             }
         }
 
+        for (_, singleton) in &self.metadata_singletons {
+            for item in &singleton.lineage {
+                if item.kind.is_conditions() {
+                    coin_ids.push(item.asset.coin_id());
+                }
+            }
+        }
+
         coin_ids
     }
 
@@ -677,6 +799,8 @@ impl Spends<Unfinished> {
     ///
     /// If [`ConditionConfig::return_unplaced_conditions`] is set and no spend can emit the
     /// transaction-wide conditions, they're left in [`Spends::unplaced_conditions`] for the caller.
+    /// With [`ConditionConfig::return_transaction_conditions`], everything but the required
+    /// conditions is always left there.
     ///
     /// Returns [`DriverError::InsufficientFunds`] if the selected coins don't cover the deltas, or
     /// [`DriverError::DuplicateSettlementPayment`] if two settlement coins with the same puzzle hash
@@ -719,6 +843,7 @@ impl Spends<Unfinished> {
             dids: self.dids,
             nfts: self.nfts,
             options: self.options,
+            metadata_singletons: self.metadata_singletons,
             intermediate_puzzle_hash: self.intermediate_puzzle_hash,
             change_puzzle_hash: self.change_puzzle_hash,
             outputs: self.outputs,
@@ -830,6 +955,15 @@ impl Spends<Finished> {
             }
         }
 
+        for singleton in self.metadata_singletons.values() {
+            for item in &singleton.lineage {
+                result.push((
+                    SpendableAsset::MetadataSingleton(item.asset),
+                    item.kind.clone(),
+                ));
+            }
+        }
+
         result
     }
 
@@ -892,7 +1026,31 @@ impl Spends<Finished> {
             }
         }
 
-        Ok(self.outputs)
+        let mut outputs = self.outputs;
+        for (id, singleton) in self.metadata_singletons {
+            let mut lineage = singleton.lineage.into_iter().peekable();
+            while let Some(item) = lineage.next() {
+                let spend = coin_spends
+                    .remove(&item.asset.coin_id())
+                    .ok_or(DriverError::MissingSpend)?;
+                let child = item
+                    .asset
+                    .spend(ctx, spend)?
+                    .ok_or(DriverError::MissingChild)?;
+
+                // Transaction-wide conditions can update metadata after preparation.
+                // The actual child must fund the next spend, or be the reported output.
+                if let Some(next) = lineage.peek() {
+                    if child.coin != next.asset.coin {
+                        return Err(DriverError::WrongPuzzleHash);
+                    }
+                } else {
+                    outputs.metadata_singletons.insert(id, child);
+                }
+            }
+        }
+
+        Ok(outputs)
     }
 }
 
@@ -951,6 +1109,15 @@ impl AddAsset for Nft {
 impl AddAsset for OptionContract {
     fn add(self, spends: &mut Spends) {
         spends.options.insert(
+            Id::Existing(self.info.launcher_id),
+            SingletonSpends::new(self, false),
+        );
+    }
+}
+
+impl AddAsset for MetadataSingleton {
+    fn add(self, spends: &mut Spends) {
+        spends.metadata_singletons.insert(
             Id::Existing(self.info.launcher_id),
             SingletonSpends::new(self, false),
         );

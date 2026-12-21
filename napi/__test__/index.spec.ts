@@ -1,6 +1,7 @@
 import test from "ava";
 
 import {
+  BlsPair,
   bytesEqual,
   Clvm,
   Coin,
@@ -12,7 +13,10 @@ import {
   NftMetadata,
   NftMint,
   PublicKey,
+  SecretKey,
+  Signature,
   Simulator,
+  SpendBundle,
   spendBundleCost,
   toHex,
 } from "../index.js";
@@ -173,15 +177,96 @@ test("public key roundtrip", (t) => {
   t.true(bytesEqual(PublicKey.infinity().toBytes(), pk.toBytes()));
 });
 
+test("secret key from short seed throws", (t) => {
+  t.throws(() => SecretKey.fromSeed(new Uint8Array(31)), {
+    message: /expected at least 32 bytes, found 31/,
+  });
+  t.notThrows(() => SecretKey.fromSeed(new Uint8Array(32)));
+});
+
+test("many key pairs from an overflowing seed range throws", (t) => {
+  const max = 2n ** 64n - 1n;
+  t.throws(() => BlsPair.manyFromSeed(max, 2), { message: /overflows u64/ });
+  t.is(BlsPair.manyFromSeed(max, 1).length, 1);
+});
+
+test("offer security coin from an offer without xch throws", (t) => {
+  const clvm = new Clvm();
+  const offer = new SpendBundle([], Signature.infinity());
+
+  t.throws(() => clvm.createOfferSecurityCoin(offer), {
+    message: /offer doesn't offer any XCH/,
+  });
+  t.throws(
+    () =>
+      clvm.createOfferSecurityCoinWithKey(
+        offer,
+        SecretKey.fromSeed(new Uint8Array(32)),
+      ),
+    { message: /offer doesn't offer any XCH/ },
+  );
+});
+
 test("curry add function", (t) => {
   const clvm = new Clvm();
 
   const addMod = clvm.deserialize(fromHex("ff10ff02ff0580"));
   const addToTen = addMod.curry([clvm.alloc(10)]);
-  const result = addToTen.run(clvm.alloc([5]), 10000000n, true);
+  const result = addToTen.run(
+    clvm.alloc([5]),
+    10000000n,
+    true,
+    ConsensusConstants.mainnet(),
+  );
 
   t.is(result.value.toBoundCheckedNumber(), 15);
   t.is(result.cost, 1082n);
+});
+
+test("run with consensus rules", (t) => {
+  const clvm = new Clvm();
+
+  // (a (i (= (keccak256 (q . "foobar")) (q . hash)) (q . 1) (q x)) ()) uses keccak256 outside
+  // of the softfork guard. It returns nil if the hash matches and raises otherwise.
+  const program = clvm.deserialize(
+    fromHex(
+      "ff02ffff03ffff09ffff3effff0186666f6f62617280ffff01a038d18acb67d25c8bb9942764b62f18e17054f66a817bd4295423adf9ed98873e80ffff0101ffff01ff088080ff8080",
+    ),
+  );
+  const mainnet = ConsensusConstants.mainnet();
+  const hardFork2 = mainnet.hardFork2Height();
+
+  // Before hard fork 2, keccak256 is only available inside the softfork guard.
+  t.throws(() => program.run(clvm.nil(), 0n, false, mainnet));
+  t.throws(() => program.run(clvm.nil(), 0n, false, mainnet, hardFork2 - 1));
+
+  // From hard fork 2, it's available outside the guard too, even in mempool mode.
+  const atFork = program.run(clvm.nil(), 0n, true, mainnet, hardFork2);
+  t.true(atFork.value.isNull());
+
+  // With no height, a network that activates hard fork 2 at genesis uses its rules.
+  const genesisFork = mainnet.withHardFork2Height(0);
+  const result = program.run(clvm.nil(), 0n, true, genesisFork);
+  t.true(result.value.isNull());
+
+  // (0x7f00 (q . 1)) uses an unknown operator, which returns nil outside of mempool mode, and
+  // fails in mempool mode.
+  const unknown = clvm.deserialize(fromHex("ff827f00ffff010180"));
+  const lenient = unknown.run(clvm.nil(), 0n, false, mainnet, hardFork2);
+  t.true(lenient.value.isNull());
+  t.throws(() => unknown.run(clvm.nil(), 0n, true, mainnet, hardFork2));
+
+  // modpow is disabled before hard fork 2.
+  const modpow = clvm.deserialize(
+    fromHex("ff3cffff0102ffff010affff018203e880"),
+  );
+  t.throws(() => modpow.run(clvm.nil(), 0n, false, mainnet));
+  t.is(
+    modpow
+      .run(clvm.nil(), 0n, false, mainnet, hardFork2)
+      .value.toBoundCheckedNumber(),
+    24,
+  );
 });
 
 test("curry roundtrip", (t) => {
@@ -324,6 +409,31 @@ test("create and parse condition", (t) => {
       .filter((memo) => memo !== null),
     [puzzleHash],
   );
+});
+
+test("parse melt condition with and without a puzzle hash", (t) => {
+  const clvm = new Clvm();
+
+  const puzzleHash = fromHex("ff".repeat(32));
+
+  t.is(clvm.meltSingleton().parseMeltSingleton()?.puzzleHash, null);
+  t.true(
+    bytesEqual(
+      clvm.meltSingleton(puzzleHash).parseMeltSingleton()!.puzzleHash!,
+      puzzleHash,
+    ),
+  );
+});
+
+test("non-canonical opcode is not parsed as a condition", (t) => {
+  const clvm = new Clvm();
+
+  // (0x0033 0x01..01 1) isn't a CREATE_COIN to consensus, which only accepts the opcode 51.
+  const condition = clvm.deserialize(
+    fromHex(`ff820033ffa0${"01".repeat(32)}ff0180`),
+  );
+
+  t.is(condition.parseCreateCoin(), null);
 });
 
 test("handle nft metadata nil and populated encodings", (t) => {
